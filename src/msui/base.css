@@ -53,7 +53,7 @@ small { font-size: 12px; color: var(--muted); }
 a { color: var(--info); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 hr { border: 0; border-top: 1px solid var(--border); }
-::selection { background: var(--brand-tint); color: var(--text); }
+::selection { background: var(--brand); color: var(--on-brand); }
 
 /* 滚动条：不限定在某个容器上，任何滚动区都同一套；track/corner 染 --win
    与窗口底融为一体，thumb 沿用分隔线的 hover 色。
@@ -613,7 +613,7 @@ button.switch::after {
   transition: transform var(--motion-fast) ease-out, background var(--motion-fast) ease-out;
 }
 button.switch:hover { background: var(--track); border-color: var(--border-hover); }
-button.switch:not([aria-checked="true"]):disabled:hover { border-color: var(--border); }
+button.switch:not([aria-checked="true"]):disabled:hover { background: var(--track); border-color: var(--border); }
 button.switch[aria-checked="true"] { background: var(--brand); border-color: var(--brand); }
 button.switch[aria-checked="true"]::after {
   background: var(--on-brand); transform: translateX(14px);
@@ -688,6 +688,7 @@ button.switch[aria-checked="true"]::after {
 .step.cur { background: var(--card); border-color: var(--border); }
 .step.cur .num i { border-color: var(--brand); color: var(--text); }
 .step.done .num i { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.step.done .num i::selection { background: var(--on-brand); color: var(--brand); }
 .step .title {
   display: flex; align-items: center; gap: var(--space-2);
   font-size: 13px; font-weight: 600; color: var(--text);
@@ -745,12 +746,12 @@ button.switch[aria-checked="true"]::after {
 .kpi .val {
   margin-top: var(--space-1);
   font-size: 26px; font-weight: 600; letter-spacing: .01em; line-height: 1.1;
-  font-variant-numeric: tabular-nums; color: var(--text);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--text);
 }
 .kpi .val small { margin-left: var(--space-1); font-size: 12px; font-weight: 500; color: var(--muted); }
 .kpi .sub {
   margin-top: var(--space-2); font-size: 12px; color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
 }
 .kpi .sub span + span::before { content: "·"; margin: 0 6px; color: var(--muted); }
 .kpi .sub .dim { color: var(--muted); }
@@ -855,6 +856,7 @@ body.app .status {
   border-top: 1px solid var(--border);
   font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
 }
+body.app .status > * { min-width: 0; overflow-wrap: anywhere; }
 
 /* 多栏骨架：`<div class="cols"><aside class="rail">…</aside><main class="pane">…</main></div>`
    左栏 .rail 定宽（--rail-width）、自己滚、栏内块用 gap 隔开；主区 .pane 吃掉

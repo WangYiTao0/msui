@@ -1670,15 +1670,148 @@ def test_heading_hierarchy_has_a_clear_step_and_balanced_wrap():
     assert "text-wrap: balance" in rule("h2")
 
 
-def test_browser_surfaces_and_disabled_controls_are_styled():
-    """选区、表单禁用态与禁用按钮悬停态全部闭环，不泄漏 hover 或浏览器默认蓝。"""
+def _specificity(selector: str) -> tuple[int, int, int]:
+    """按 CSS Selectors Level 4 算单条选择器的特异性 (a, b, c)。"""
+    cleaned = re.sub(r":where\([^)]*\)", "", selector)
+    # :not(...) 本身不计分，括号里的参数计入特异性
+    cleaned = re.sub(r":not\(([^)]*)\)", r"\1", cleaned)
+    # 剥离伪元素 ::xxx（各计 1 个 c）
+    pseudo_els = re.findall(r"::[a-zA-Z-]+", cleaned)
+    cleaned = re.sub(r"::[a-zA-Z-]+", "", cleaned)
+    ids = re.findall(r"#[a-zA-Z_-][\w-]*", cleaned)
+    attrs = re.findall(r"\[[^\]]+\]", cleaned)
+    cleaned = re.sub(r"\[[^\]]+\]", "", cleaned)
+    classes = re.findall(r"\.[a-zA-Z_-][\w-]*", cleaned)
+    pseudo_cls = re.findall(r":[a-zA-Z-]+(?:\([^)]*\))?", cleaned)
+    cleaned = re.sub(r":[a-zA-Z-]+(?:\([^)]*\))?", "", cleaned)
+    cleaned = re.sub(r"[#.][a-zA-Z_-][\w-]*", "", cleaned)
+    tags = [t for t in re.findall(r"\b[a-zA-Z][a-zA-Z0-9-]*\b", cleaned) if t != "*"]
+    return (len(ids), len(classes) + len(attrs) + len(pseudo_cls), len(tags) + len(pseudo_els))
+
+
+def _resolve_cascade(matching_selectors: set[str], css: str = BASE) -> dict[str, str]:
+    """按 (特异性, 源码顺序) 合并所有命中的规则，返回最终生效的属性字典。"""
+    body = CSS_COMMENT_RE.sub("", css)
+    body = re.sub(r"@keyframes[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}", "", body)
+    body = REDUCED_MOTION_RE.sub("", body)
+    body = re.sub(r"(?m)^@media\s*\([^)]*\)\s*\{\n.*?\n^\}", "", body, flags=re.DOTALL)
+    entries: list[tuple[tuple[int, int, int], int, dict[str, str]]] = []
+    order = 0
+    for head, block in re.findall(r"([^{};]+)\{([^{}]*)\}", body):
+        if head.strip().startswith("@"):
+            continue
+        decls: dict[str, str] = {}
+        for item in block.split(";"):
+            if ":" not in item:
+                continue
+            prop, val = item.split(":", 1)
+            prop, val = prop.strip(), val.strip()
+            if prop == "border":
+                # 简写 border 同时设定 border-color，供后续覆写比对
+                color_match = re.search(r"(var\(--[\w-]+\)|transparent|none)\s*$", val)
+                if color_match:
+                    decls["border-color"] = color_match.group(1)
+            decls[prop] = val
+        for part in head.split(","):
+            sel = part.strip()
+            if sel in matching_selectors:
+                entries.append((_specificity(sel), order, decls))
+            order += 1
+    entries.sort(key=lambda item: (item[0], item[1]))
+    final: dict[str, str] = {}
+    for _spec, _ord, decls in entries:
+        final.update(decls)
+    return final
+
+
+def test_browser_surfaces_and_narrow_overflow_guards():
+    """选区采用双主题高对比品牌实色 + 品牌底反色；窄窗与长文本防溢出闭环。"""
     sel = rule("::selection")
-    assert "var(--brand-tint)" in sel and "var(--text)" in sel
+    assert "background: var(--brand)" in sel and "color: var(--on-brand)" in sel
+    inv_sel = rule(".step.done .num i::selection")
+    assert "background: var(--on-brand)" in inv_sel and "color: var(--brand)" in inv_sel
     assert "accent-color: var(--brand)" in rule("input, textarea, select, .input")
-    disabled_input = rule("input:disabled, textarea:disabled, select:disabled")
-    assert "opacity:" in disabled_input and "cursor: not-allowed" in disabled_input
-    assert "background: var(--brand)" in rule("button.primary:disabled:hover, .btn.primary:disabled:hover")
     assert "max-width: 100%" in rule(".search")
     assert "flex-wrap: wrap" in rule(".eyebrow")
     assert "min-width: 0" in rule(".kpi")
+    assert "overflow-wrap: anywhere" in rule(".kpi .val")
+    assert "overflow-wrap: anywhere" in rule(".kpi .sub")
     assert "flex-wrap: wrap" in rule("body.app .status")
+    status_child = rule("body.app .status > *")
+    assert "min-width: 0" in status_child and "overflow-wrap: anywhere" in status_child
+
+
+def test_disabled_controls_keep_resting_visual_state_on_hover():
+    """按 CSS 层叠顺序验证每个组件的最终生效声明，删掉任意一条禁用态规则都会红。"""
+    # 1. 表单控件禁用态
+    for tag in ("input", "textarea", "select"):
+        final = _resolve_cascade({tag, f"{tag}:disabled"})
+        assert final["opacity"] == ".55"
+        assert final["cursor"] == "not-allowed"
+        assert final["background"] == "var(--win)"
+
+    # 2. 主按钮禁用悬停：不掉回 transparent 也不变 --brand-down
+    primary = _resolve_cascade({
+        "button", "button:hover", "button:disabled", "button:disabled:hover",
+        "button.primary", "button.primary:hover", "button.primary:disabled:hover",
+    })
+    assert primary["background"] == "var(--brand)"
+    assert primary["color"] == "var(--on-brand)"
+
+    # 3. 错误提示条内按钮禁用悬停：不出现 --error-wash 提亮罩
+    notice_btn = _resolve_cascade({
+        "button", "button:hover", "button:disabled", "button:disabled:hover",
+        ".notice.error button", ".notice.error button:hover",
+        ".notice.error button:disabled:hover",
+    })
+    assert notice_btn["background"] == "transparent"
+    assert notice_btn["color"] == "var(--error)"
+
+    # 4. 分段选择（未选中 / 已选中）禁用悬停
+    seg_off = _resolve_cascade({
+        "button", "button:hover", "button:disabled", "button:disabled:hover",
+        ".seg button", ".seg button:hover", ".seg button:disabled:hover",
+    })
+    assert seg_off["background"] == "none"
+    assert seg_off["color"] == "var(--text-dim)"
+
+    seg_on = _resolve_cascade({
+        "button", "button:hover", "button:disabled", "button:disabled:hover",
+        ".seg button", ".seg button:hover", ".seg button:disabled:hover",
+        ".seg button.on", ".seg button.on:disabled:hover",
+    })
+    assert seg_on["background"] == "var(--wash)"
+    assert seg_on["color"] == "var(--text)"
+
+    # 5. 筛选片（未选中 / 已选中）禁用悬停
+    chip_off = _resolve_cascade({
+        "button", "button:hover", "button:disabled", "button:disabled:hover",
+        ".chip", ".chip:hover", "button.chip:disabled:hover",
+    })
+    assert chip_off["background"] == "var(--card)"
+    assert chip_off["color"] == "var(--text-dim)"
+
+    chip_on = _resolve_cascade({
+        "button", "button:hover", "button:disabled", "button:disabled:hover",
+        ".chip", ".chip:hover", ".chip.on",
+        "button.chip:disabled:hover", "button.chip.on:disabled:hover",
+    })
+    assert chip_on["background"] == "var(--wash)"
+    assert chip_on["color"] == "var(--text)"
+
+    # 6. 开关（关态 / 开态）禁用悬停
+    switch_off = _resolve_cascade({
+        "button", "button:hover", "button:disabled", "button:disabled:hover",
+        "button.switch", "button.switch:hover",
+        'button.switch:not([aria-checked="true"]):disabled:hover',
+    })
+    assert switch_off["background"] == "var(--track)"
+    assert switch_off["border-color"] == "var(--border)"
+
+    switch_on = _resolve_cascade({
+        "button", "button:hover", "button:disabled", "button:disabled:hover",
+        "button.switch", "button.switch:hover",
+        'button.switch[aria-checked="true"]',
+    })
+    assert switch_on["background"] == "var(--brand)"
+    assert switch_on["border-color"] == "var(--brand)"

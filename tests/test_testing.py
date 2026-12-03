@@ -760,32 +760,76 @@ def test_the_redefinition_report_names_file_selector_and_the_way_out(tmp_path: P
     assert "开票回 msui" in text
 
 
-def _blend_rgba_over_hex(rgba: str, bg_hex: str) -> str:
+def _parse_rgba(rgba: str) -> tuple[int, int, int, float]:
     match = re.fullmatch(
         r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)", rgba.strip()
     )
     assert match, f"不是预期的 rgba() 晕染值：{rgba!r}"
-    r, g, b, alpha = int(match.group(1)), int(match.group(2)), int(match.group(3)), float(match.group(4))
-    br, bg, bb = int(bg_hex[1:3], 16), int(bg_hex[3:5], 16), int(bg_hex[5:7], 16)
-    return "#{:02x}{:02x}{:02x}".format(
-        round(r * alpha + br * (1 - alpha)),
-        round(g * alpha + bg * (1 - alpha)),
-        round(b * alpha + bb * (1 - alpha)),
+    return (
+        int(match.group(1)),
+        int(match.group(2)),
+        int(match.group(3)),
+        float(match.group(4)),
     )
+
+
+def _hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
+    value = hex_color.lstrip("#")
+    return (
+        float(int(value[0:2], 16)),
+        float(int(value[2:4], 16)),
+        float(int(value[4:6], 16)),
+    )
+
+
+def _rgb_contrast(fg_rgb: tuple[float, float, float], bg_rgb: tuple[float, float, float]) -> float:
+    def lum(rgb: tuple[float, float, float]) -> float:
+        channels = []
+        for channel in rgb:
+            raw = channel / 255.0
+            channels.append(raw / 12.92 if raw <= 0.03928 else ((raw + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+    first, second = lum(fg_rgb), lum(bg_rgb)
+    lighter, darker = max(first, second), min(first, second)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def _blend_stack_hex(bg_hex: str, *rgba_layers: str) -> str:
+    cur = bg_hex
+    for layer in rgba_layers:
+        r, g, b, alpha = _parse_rgba(layer)
+        br, bg, bb = int(cur[1:3], 16), int(cur[3:5], 16), int(cur[5:7], 16)
+        cur = "#{:02x}{:02x}{:02x}".format(
+            round(r * alpha + br * (1 - alpha)),
+            round(g * alpha + bg * (1 - alpha)),
+            round(b * alpha + bb * (1 - alpha)),
+        )
+    return cur
+
+
+def _blend_stack_rgb(bg_hex: str, *rgba_layers: str) -> tuple[float, float, float]:
+    r, g, b = _hex_to_rgb(bg_hex)
+    for layer in rgba_layers:
+        fr, fg, fb, alpha = _parse_rgba(layer)
+        r = fr * alpha + r * (1.0 - alpha)
+        g = fg * alpha + g * (1.0 - alpha)
+        b = fb * alpha + b * (1.0 - alpha)
+    return (r, g, b)
 
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
     theme: str, all_tokens: dict[str, str], light_text: str
 ):
-    """状态文字与弱化文字叠在半透明晕染底（--*-bg / --wash）上也必须达 WCAG AA 4.5:1。"""
+    """单层与多层半透明叠底（含失败日志组头悬停、组内失败行、错误条重试按钮悬停）均严格 >= 4.5:1。"""
     merged = (
         all_tokens
         if theme == "dark"
         else merge_tokens(all_tokens, parse_tokens(light_text))
     )
+    single_layer_cases: list[tuple[str, str, str, tuple[str, ...]]] = []
     for surface in ("win", "card"):
-        bg = merged[surface]
         for fg, tint in (
             ("muted", "wash"),
             ("ok", "ok-bg"),
@@ -793,9 +837,43 @@ def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
             ("info", "info-bg"),
             ("error", "error-bg"),
         ):
-            composited = _blend_rgba_over_hex(merged[tint], bg)
-            ratio = contrast_ratio(merged[fg], composited)
-            assert round(ratio, 2) >= TEXT_MINIMUM, (
-                f"{theme} 下 --{fg}({merged[fg]}) 叠在 --{tint} + --{surface}({composited})"
-                f" 只有 {ratio:.2f}:1，要求 {TEXT_MINIMUM}:1"
-            )
+            single_layer_cases.append((f"{fg} @ {surface}+{tint}", fg, surface, (tint,)))
+
+    multi_layer_cases: list[tuple[str, str, str, tuple[str, ...]]] = [
+        # 失败日志组头悬停：win -> error-bg -> wash
+        ("runlog error head:hover muted", "muted", "win", ("error-bg", "wash")),
+        ("runlog error head:hover error", "error", "win", ("error-bg", "wash")),
+        ("runlog error head:hover text", "text", "win", ("error-bg", "wash")),
+        ("runlog error head:hover text-dim", "text-dim", "win", ("error-bg", "wash")),
+        # 失败日志组内失败行：win -> error-bg -> error-bg
+        ("runlog error+line.error muted", "muted", "win", ("error-bg", "error-bg")),
+        ("runlog error+line.error error", "error", "win", ("error-bg", "error-bg")),
+        ("runlog error+line.error text", "text", "win", ("error-bg", "error-bg")),
+        # 失败日志组内信息/告警行：win -> error-bg
+        ("runlog error+line.info lv", "info", "win", ("error-bg",)),
+        ("runlog error+line.warn lv", "warn", "win", ("error-bg",)),
+        # 错误提示条重试按钮悬停：card/win -> error-bg -> error-wash
+        ("notice.error btn:hover (card)", "error", "card", ("error-bg", "error-wash")),
+        ("notice.error btn:hover (win)", "error", "win", ("error-bg", "error-wash")),
+    ]
+
+    for label, fg, surface, layers in single_layer_cases + multi_layer_cases:
+        layer_values = tuple(merged[name] for name in layers)
+        composited_hex = _blend_stack_hex(merged[surface], *layer_values)
+        ratio_8bit = contrast_ratio(merged[fg], composited_hex)
+        ratio_float = _rgb_contrast(_hex_to_rgb(merged[fg]), _blend_stack_rgb(merged[surface], *layer_values))
+        assert ratio_8bit >= TEXT_MINIMUM, (
+            f"{theme} 下 {label}（8-bit {merged[fg]} on {composited_hex}）"
+            f" 只有 {ratio_8bit:.3f}:1，要求严格 >= {TEXT_MINIMUM}:1"
+        )
+        assert ratio_float >= TEXT_MINIMUM, (
+            f"{theme} 下 {label}（浮点叠色）只有 {ratio_float:.3f}:1，要求严格 >= {TEXT_MINIMUM}:1"
+        )
+
+    # 选区（::selection 与品牌色底上的反色选区）：文字严格 >= 4.5:1，选区底与未选中底严格 >= 3.0:1
+    assert contrast_ratio(merged["on-brand"], merged["brand"]) >= TEXT_MINIMUM
+    assert contrast_ratio(merged["brand"], merged["on-brand"]) >= TEXT_MINIMUM
+    for bg_name in ("card", "win"):
+        assert contrast_ratio(merged["brand"], merged[bg_name]) >= CONTROL_MINIMUM
+    for bg_name in ("brand", "brand-down"):
+        assert contrast_ratio(merged["on-brand"], merged[bg_name]) >= CONTROL_MINIMUM

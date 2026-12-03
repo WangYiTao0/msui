@@ -364,13 +364,14 @@ def _token_css() -> str:
 _CSS = """
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.7 "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;color:var(--text);background:var(--win)}
-::selection{background:var(--brand-tint);color:var(--text)}
+::selection{background:var(--brand);color:var(--on-brand)}
 :focus-visible{outline:2px solid var(--info);outline-offset:2px}
 nav{position:fixed;top:0;left:0;bottom:0;width:270px;overflow:auto;background:var(--card);border-right:1px solid var(--border);padding:var(--space-4) var(--space-3);font-size:13.5px}
 nav a{display:block;padding:4px 8px;border-radius:5px;color:var(--text);text-decoration:none}
 nav a:hover{background:var(--card-hover)}
 nav a.cur{background:var(--brand);color:var(--on-brand);font-weight:600}
 nav a.cur:hover{background:var(--brand-down)}
+nav a.cur::selection{background:var(--on-brand);color:var(--brand)}
 nav .ol a{padding-left:20px;color:var(--text-dim);font-size:12.5px}
 nav .ol a.l3{padding-left:32px}
 main{margin:var(--space-5) var(--space-5) var(--space-6) calc(270px + var(--space-5));padding:var(--space-4) 40px 80px;max-width:1280px;overflow-wrap:anywhere;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:10px}
