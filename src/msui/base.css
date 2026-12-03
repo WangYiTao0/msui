@@ -136,7 +136,8 @@ input:focus, textarea:focus, select:focus, .input:focus-within {
   border-color: var(--border-hover);
 }
 input:disabled, textarea:disabled, select:disabled {
-  opacity: .55; cursor: not-allowed; background: var(--win);
+  color: var(--muted); background: var(--win); border-color: var(--border);
+  cursor: not-allowed;
 }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 

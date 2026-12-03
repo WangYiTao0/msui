@@ -856,6 +856,13 @@ def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
         ("notice.error btn:hover (card)", "error", "card", ("error-bg", "error-wash")),
         ("notice.error btn:hover (card-hover)", "error", "card-hover", ("error-bg", "error-wash")),
         ("notice.error btn:hover (win)", "error", "win", ("error-bg", "error-wash")),
+        # 表格选中行 tr.sel（card -> wash）内嵌套 .pill / .notice.error button:hover
+        ("tr.sel .pill muted", "muted", "card", ("wash", "wash")),
+        ("tr.sel .pill.ok", "ok", "card", ("wash", "ok-bg")),
+        ("tr.sel .pill.warn", "warn", "card", ("wash", "warn-bg")),
+        ("tr.sel .pill.info", "info", "card", ("wash", "info-bg")),
+        ("tr.sel .pill.error", "error", "card", ("wash", "error-bg")),
+        ("tr.sel .notice.error btn:hover", "error", "card", ("wash", "error-bg", "error-wash")),
     ]
 
     for label, fg, surface, layers in single_layer_cases + multi_layer_cases:
@@ -871,6 +878,10 @@ def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
             f"{theme} 下 {label}（浮点叠色）只有 {ratio_float:.3f}:1，要求严格 >= {TEXT_MINIMUM}:1"
         )
 
+    # 禁用态表单控件（color: var(--muted) + ::placeholder: var(--muted) 画在 background: var(--win)，无 opacity 压暗）
+    assert contrast_ratio(merged["muted"], merged["win"]) >= TEXT_MINIMUM
+    assert contrast_ratio(merged["muted"], merged["win"]) >= DISABLED_MINIMUM
+
     # 全局选区（::selection: bg=--text, fg=--win）：文字严格 >= 4.5:1，选区底对所有实色与叠底表面 >= 3.0:1
     assert contrast_ratio(merged["win"], merged["text"]) >= TEXT_MINIMUM
     selection_surfaces: list[tuple[str, str, tuple[str, ...]]] = [
@@ -884,6 +895,8 @@ def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
         ("win+error-bg+error-bg", "win", ("error-bg", "error-bg")),
         ("card+error-bg+error-wash", "card", ("error-bg", "error-wash")),
         ("card-hover+error-bg+error-wash", "card-hover", ("error-bg", "error-wash")),
+        ("tr.sel+wash", "card", ("wash", "wash")),
+        ("tr.sel+error-bg+error-wash", "card", ("wash", "error-bg", "error-wash")),
         ("card+ok-bg", "card", ("ok-bg",)),
         ("card+warn-bg", "card", ("warn-bg",)),
         ("card+info-bg", "card", ("info-bg",)),

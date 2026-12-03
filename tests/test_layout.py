@@ -1742,24 +1742,31 @@ def test_browser_surfaces_and_narrow_overflow_guards():
 
 
 def test_disabled_controls_keep_resting_visual_state_on_hover():
-    """按 CSS 层叠顺序验证每个组件（含 .btn 别名与通用禁用规则）的最终生效声明。"""
-    # 1. 表单控件禁用态
+    """按 CSS 层叠顺序验证每个组件（含静息禁用态与 .btn 别名）的最终生效声明。"""
+    # 1. 表单控件禁用态：改用实色底/弱化字色/边框/光标表达禁用，不用 opacity 压暗占位符
     for tag in ("input", "textarea", "select"):
         final = _resolve_cascade({tag, f"{tag}:disabled"})
-        assert final["opacity"] == ".55"
-        assert final["cursor"] == "not-allowed"
+        assert "opacity" not in final, f"{tag}:disabled 不应使用 opacity 压暗占位符"
+        assert final["color"] == "var(--muted)"
         assert final["background"] == "var(--win)"
+        assert final["border-color"] == "var(--border)"
+        assert final["cursor"] == "not-allowed"
 
-    # 2. 通用按钮禁用态（button 与 .btn 两条路径）
+    # 2. 通用按钮禁用态：先测不含 :hover 的静息禁用态，再测禁用悬停态（button 与 .btn 两条路径）
     for base_sel in ("button", ".btn"):
-        disabled_base = _resolve_cascade({
+        disabled_resting = _resolve_cascade({base_sel, f"{base_sel}:disabled"})
+        assert disabled_resting["opacity"] == ".5"
+        assert disabled_resting["cursor"] == "default"
+        assert disabled_resting["transform"] == "none"
+
+        disabled_hover = _resolve_cascade({
             base_sel, f"{base_sel}:hover", f"{base_sel}:disabled", f"{base_sel}:disabled:hover",
         })
-        assert disabled_base["opacity"] == ".5"
-        assert disabled_base["cursor"] == "default"
-        assert disabled_base["transform"] == "none"
-        assert disabled_base["background"] == "transparent"
-        assert disabled_base["color"] == "var(--text-dim)"
+        assert disabled_hover["opacity"] == ".5"
+        assert disabled_hover["cursor"] == "default"
+        assert disabled_hover["transform"] == "none"
+        assert disabled_hover["background"] == "transparent"
+        assert disabled_hover["color"] == "var(--text-dim)"
 
     # 3. 主按钮禁用悬停（button.primary 与 .btn.primary 两条路径）：不掉回 transparent 也不变 --brand-down
     for base_sel in ("button", ".btn"):
