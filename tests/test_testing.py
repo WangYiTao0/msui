@@ -758,3 +758,44 @@ def test_the_redefinition_report_names_file_selector_and_the_way_out(tmp_path: P
     text = format_base_redefinitions({tmp_path / "layout.css": ["button", ".chip.on"]})
     assert "layout.css" in text and "'button'" in text and "'.chip.on'" in text
     assert "开票回 msui" in text
+
+
+def _blend_rgba_over_hex(rgba: str, bg_hex: str) -> str:
+    match = re.fullmatch(
+        r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)", rgba.strip()
+    )
+    assert match, f"不是预期的 rgba() 晕染值：{rgba!r}"
+    r, g, b, alpha = int(match.group(1)), int(match.group(2)), int(match.group(3)), float(match.group(4))
+    br, bg, bb = int(bg_hex[1:3], 16), int(bg_hex[3:5], 16), int(bg_hex[5:7], 16)
+    return "#{:02x}{:02x}{:02x}".format(
+        round(r * alpha + br * (1 - alpha)),
+        round(g * alpha + bg * (1 - alpha)),
+        round(b * alpha + bb * (1 - alpha)),
+    )
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
+    theme: str, all_tokens: dict[str, str], light_text: str
+):
+    """状态文字与弱化文字叠在半透明晕染底（--*-bg / --wash）上也必须达 WCAG AA 4.5:1。"""
+    merged = (
+        all_tokens
+        if theme == "dark"
+        else merge_tokens(all_tokens, parse_tokens(light_text))
+    )
+    for surface in ("win", "card"):
+        bg = merged[surface]
+        for fg, tint in (
+            ("muted", "wash"),
+            ("ok", "ok-bg"),
+            ("warn", "warn-bg"),
+            ("info", "info-bg"),
+            ("error", "error-bg"),
+        ):
+            composited = _blend_rgba_over_hex(merged[tint], bg)
+            ratio = contrast_ratio(merged[fg], composited)
+            assert round(ratio, 2) >= TEXT_MINIMUM, (
+                f"{theme} 下 --{fg}({merged[fg]}) 叠在 --{tint} + --{surface}({composited})"
+                f" 只有 {ratio:.2f}:1，要求 {TEXT_MINIMUM}:1"
+            )

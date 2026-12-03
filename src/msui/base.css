@@ -45,14 +45,15 @@ body > * + * { margin-top: var(--space-5); }
 h1 + p, h2 + p, h3 + p { margin-top: var(--space-2); }
 .card > * + * { margin-top: var(--space-3); }
 
-h1 { font-size: 18px; font-weight: 600; letter-spacing: .01em; }
-h2 { font-size: 15px; font-weight: 600; }
-h3 { font-size: 13px; font-weight: 600; }
-p { color: var(--text-dim); line-height: 1.6; }
+h1 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; text-wrap: balance; }
+h2 { font-size: 15px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
+h3 { font-size: 13px; font-weight: 600; line-height: 1.4; }
+p { color: var(--text-dim); line-height: 1.6; text-wrap: pretty; }
 small { font-size: 12px; color: var(--muted); }
 a { color: var(--info); text-decoration: none; }
-a:hover { text-decoration: underline; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
 hr { border: 0; border-top: 1px solid var(--border); }
+::selection { background: var(--brand-tint); color: var(--text); }
 
 /* 滚动条：不限定在某个容器上，任何滚动区都同一套；track/corner 染 --win
    与窗口底融为一体，thumb 沿用分隔线的 hover 色。
@@ -62,7 +63,8 @@ hr { border: 0; border-top: 1px solid var(--border); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: var(--win); }
 ::-webkit-scrollbar-corner { background: var(--win); }
-::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 999px; }
+::-webkit-scrollbar-thumb { background: var(--border-hover); border: 2px solid var(--win); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 
 /* ---- 按钮：裸 <button> 与 .btn 同一副长相 ---- */
 button, .btn {
@@ -102,6 +104,7 @@ button.primary, .btn.primary {
   color: var(--on-brand); font-weight: 600;
 }
 button.primary:hover, .btn.primary:hover { background: var(--brand-down); }
+button.primary:disabled:hover, .btn.primary:disabled:hover { background: var(--brand); color: var(--on-brand); }
 
 /* ---- 点的东西不可选（票 #27） ----
    msui.shell.run 默认 text_select=True：页面文字（日志、告警、表格）能选中复制。
@@ -126,11 +129,14 @@ input, textarea, select, .input {
   font: inherit; font-size: 13px; color: var(--text);
   padding: 7px 12px;
   background: var(--card); border: 1px solid var(--border); border-radius: 8px;
-  outline: 0;
+  outline: 0; accent-color: var(--brand);
   transition: border-color var(--motion-fast) ease-out;
 }
 input:focus, textarea:focus, select:focus, .input:focus-within {
   border-color: var(--border-hover);
+}
+input:disabled, textarea:disabled, select:disabled {
+  opacity: .55; cursor: not-allowed; background: var(--win);
 }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 
@@ -353,6 +359,9 @@ dialog > * + * { margin-top: var(--space-3); }
 .notice.error button:hover, .notice.error .btn:hover {
   background: var(--error-wash); color: var(--error);
 }
+.notice.error button:disabled:hover, .notice.error .btn:disabled:hover {
+  background: transparent; color: var(--error);
+}
 
 /* ---- 定高滚动日志区：<pre class="log"> ----
    等宽字体走 --font-mono 档；自己滚（overflow: auto）、最高 40vh，不把整页
@@ -419,7 +428,9 @@ dialog > * + * { margin-top: var(--space-3); }
   padding: 4px 14px; border-radius: 6px;
 }
 .seg button:hover { color: var(--text); }
+.seg button:disabled:hover { color: var(--text-dim); background: none; }
 .seg button.on { background: var(--wash); color: var(--text); font-weight: 600; }
+.seg button.on:disabled:hover { color: var(--text); background: var(--wash); }
 
 /* ---- 徽章 .pill：一小颗胶囊，报日期 / 计数 / 状态 ----
    `<span class="pill ok">已是最新</span>`。裸 .pill 是中性档（--muted 字 +
@@ -512,6 +523,8 @@ td.num, th.num { text-align: right; }
   background: var(--wash); border-color: var(--border-hover);
   color: var(--text); font-weight: 600;
 }
+button.chip:disabled:hover { background: var(--card); color: var(--text-dim); }
+button.chip.on:disabled:hover { background: var(--wash); color: var(--text); }
 .chip .n {
   margin-left: var(--space-1); font-weight: 400;
   color: var(--muted); font-variant-numeric: tabular-nums;
@@ -529,7 +542,7 @@ td.num, th.num { text-align: right; }
    就放一颗 button.icon（有内容时 hidden = false）。 */
 .search {
   display: flex; align-items: center; gap: var(--space-2);
-  min-width: 240px; padding: 5px 10px;
+  min-width: min(240px, 100%); max-width: 100%; padding: 5px 10px;
   background: var(--card); border: 1px solid var(--border); border-radius: 8px;
   color: var(--muted);
   transition: border-color var(--motion-fast) ease-out;
@@ -600,6 +613,7 @@ button.switch::after {
   transition: transform var(--motion-fast) ease-out, background var(--motion-fast) ease-out;
 }
 button.switch:hover { background: var(--track); border-color: var(--border-hover); }
+button.switch:not([aria-checked="true"]):disabled:hover { border-color: var(--border); }
 button.switch[aria-checked="true"] { background: var(--brand); border-color: var(--brand); }
 button.switch[aria-checked="true"]::after {
   background: var(--on-brand); transform: translateX(14px);
@@ -636,7 +650,7 @@ button.switch[aria-checked="true"]::after {
    不拉字距（数字拉开难读）；右侧按钮用现成的弹簧 .grow 推过去。标题包进 .t 就
    不被后面的长说明挤成两行（不折行、不参与收缩）。 */
 .eyebrow {
-  display: flex; align-items: center; gap: var(--space-2);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
   font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--muted);
 }
 .eyebrow .n { color: var(--text-dim); font-weight: 500; letter-spacing: 0; }
@@ -726,7 +740,7 @@ button.switch[aria-checked="true"]::after {
    卡片里再套一排读数卡时格子不会高低不齐。 */
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
 .kpis > * + * { margin-top: 0; }
-.kpi { padding: var(--space-3) 14px; }
+.kpi { min-width: 0; padding: var(--space-3) 14px; }
 .kpi .lbl { font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--muted); }
 .kpi .val {
   margin-top: var(--space-1);
@@ -757,7 +771,7 @@ button.switch[aria-checked="true"]::after {
    - 正文 pre-wrap：原话里的换行与缩进保住，长路径任意处断开，不横滚。 */
 .runlog { display: flex; flex-direction: column; gap: var(--space-2); }
 .runlog > * + * { margin-top: 0; }
-.runlog .eyebrow button { font-size: 12px; padding: 2px 10px; }
+.runlog .eyebrow button { font-size: 12px; padding: 3px 10px; }
 .runlog-list {
   max-height: 40vh; overflow: auto;
   border: 1px solid var(--border); border-radius: 8px;
@@ -836,7 +850,7 @@ body.app .top {
    <span class="grow"></span><span>就绪</span></footer>`
    一条细栏，弱化字、上边一根分隔线；tabular-nums 让版本号 / 计数跳动时不晃。 */
 body.app .status {
-  display: flex; align-items: center; gap: var(--space-4);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4);
   padding: var(--space-1) var(--space-5);
   border-top: 1px solid var(--border);
   font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;

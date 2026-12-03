@@ -1659,3 +1659,26 @@ def test_new_error_colours_are_registered_pairs(selector, fg, bg):
     from msui.testing import BASE_TOKEN_PAIRS
 
     assert any(p.foreground == fg and p.background == bg for p in BASE_TOKEN_PAIRS), (fg, bg)
+
+
+def test_heading_hierarchy_has_a_clear_step_and_balanced_wrap():
+    """h1 与 h2 之间保持 >= 1.25× 阶差，避免标题层级扁平。"""
+    h1_size = int(re.search(r"font-size:\s*(\d+)px", rule("h1")).group(1))
+    h2_size = int(re.search(r"font-size:\s*(\d+)px", rule("h2")).group(1))
+    assert h1_size / h2_size >= 1.25
+    assert "text-wrap: balance" in rule("h1")
+    assert "text-wrap: balance" in rule("h2")
+
+
+def test_browser_surfaces_and_disabled_controls_are_styled():
+    """选区、表单禁用态与禁用按钮悬停态全部闭环，不泄漏 hover 或浏览器默认蓝。"""
+    sel = rule("::selection")
+    assert "var(--brand-tint)" in sel and "var(--text)" in sel
+    assert "accent-color: var(--brand)" in rule("input, textarea, select, .input")
+    disabled_input = rule("input:disabled, textarea:disabled, select:disabled")
+    assert "opacity:" in disabled_input and "cursor: not-allowed" in disabled_input
+    assert "background: var(--brand)" in rule("button.primary:disabled:hover, .btn.primary:disabled:hover")
+    assert "max-width: 100%" in rule(".search")
+    assert "flex-wrap: wrap" in rule(".eyebrow")
+    assert "min-width: 0" in rule(".kpi")
+    assert "flex-wrap: wrap" in rule("body.app .status")

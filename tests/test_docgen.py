@@ -388,3 +388,19 @@ def test_open_doc_on_windows_uses_a_fresh_redirect_page_each_time(tmp_path, monk
     assert opened[0] != opened[1]
     redirect = Path(url2pathname(urlsplit(opened[0]).path))
     assert first["url"] in redirect.read_text(encoding="utf-8")
+
+
+def test_generated_doc_has_color_scheme_focus_ring_and_clear_heading_scale(tmp_path, capsys):
+    src = _write(tmp_path / "docs", {"README.md": GOOD})
+    out = tmp_path / "html"
+
+    code, text = _run(capsys, src, out)
+
+    assert code == 0, text
+    page = (out / "index.html").read_text(encoding="utf-8")
+    assert "color-scheme:dark" in page and "color-scheme:light" in page
+    assert ":focus-visible{outline:2px solid var(--info)" in page
+    assert "::selection{background:var(--brand-tint)" in page
+    h1_size = int(re.search(r"h1\{[^}]*font-size:(\d+)px", page).group(1))
+    h2_size = int(re.search(r"h2\{[^}]*font-size:(\d+)px", page).group(1))
+    assert h1_size / h2_size >= 1.25

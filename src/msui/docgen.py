@@ -355,32 +355,41 @@ def _token_css() -> str:
     def decl(tokens: dict[str, str]) -> str:
         return "".join(f"--{k}: {v};" for k, v in tokens.items())
 
-    return f":root{{{decl(dark)}}}\n@media (prefers-color-scheme: light){{:root{{{decl(light)}}}}}\n"
+    return (
+        f":root{{color-scheme:dark;{decl(dark)}}}\n"
+        f"@media (prefers-color-scheme: light){{:root{{color-scheme:light;{decl(light)}}}}}\n"
+    )
 
 
 _CSS = """
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.7 "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;color:var(--text);background:var(--win)}
+::selection{background:var(--brand-tint);color:var(--text)}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
 nav{position:fixed;top:0;left:0;bottom:0;width:270px;overflow:auto;background:var(--card);border-right:1px solid var(--border);padding:var(--space-4) var(--space-3);font-size:13.5px}
-nav a{display:block;padding:3px 8px;border-radius:5px;color:var(--text);text-decoration:none}
+nav a{display:block;padding:4px 8px;border-radius:5px;color:var(--text);text-decoration:none}
 nav a:hover{background:var(--card-hover)}
-nav a.cur{background:var(--brand);color:var(--on-brand)}
+nav a.cur{background:var(--brand);color:var(--on-brand);font-weight:600}
+nav a.cur:hover{background:var(--brand-down)}
 nav .ol a{padding-left:20px;color:var(--text-dim);font-size:12.5px}
 nav .ol a.l3{padding-left:32px}
 main{margin:var(--space-5) var(--space-5) var(--space-6) calc(270px + var(--space-5));padding:var(--space-4) 40px 80px;max-width:1280px;overflow-wrap:anywhere;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:10px}
-h1{font-size:26px;border-bottom:1px solid var(--border);padding-bottom:8px}
-h2{font-size:21px;margin-top:40px;border-bottom:1px solid var(--border);padding-bottom:4px}
-h3{font-size:17px;margin-top:28px}
-a{color:var(--info)}
+main p{max-width:var(--measure);text-wrap:pretty}
+h1{font-size:28px;line-height:1.3;text-wrap:balance;border-bottom:1px solid var(--border);padding-bottom:8px}
+h2{font-size:21px;line-height:1.35;text-wrap:balance;margin-top:40px;border-bottom:1px solid var(--border);padding-bottom:4px}
+h3{font-size:17px;line-height:1.4;margin-top:28px}
+a{color:var(--info);text-underline-offset:3px}
+hr{border:0;border-top:1px solid var(--border);margin:28px 0 12px}
 code{font-family:var(--font-mono);background:var(--win);padding:1px 5px;border-radius:4px;font-size:.88em}
 pre{background:var(--win);border:1px solid var(--border);padding:12px 14px;border-radius:6px;overflow:auto;line-height:1.45}
 pre code{background:none;padding:0}
 table{border-collapse:collapse;margin:12px 0;font-size:14px;display:block;overflow:auto;max-width:100%}
-th,td{border:1px solid var(--border);padding:5px 10px;vertical-align:top}
+th,td{border:1px solid var(--border);padding:6px 10px;vertical-align:top}
 th{background:var(--win)}
 blockquote{margin:12px 0;padding:6px 14px;border-left:4px solid var(--border-hover);color:var(--text-dim);background:var(--win)}
-details{margin:8px 0;border:1px solid var(--border);border-radius:6px;padding:4px 12px;background:var(--win)}
+details{margin:8px 0;border:1px solid var(--border);border-radius:6px;padding:6px 12px;background:var(--win)}
 summary{cursor:pointer;color:var(--text-dim)}
+details[open] summary{margin-bottom:var(--space-2)}
 .d2{border:1px solid var(--border);border-radius:6px;padding:12px;margin:12px 0;overflow:auto;text-align:center}
 .d2 svg{max-width:100%;height:auto}
 main img{max-width:100%;height:auto}
