@@ -758,3 +758,160 @@ def test_the_redefinition_report_names_file_selector_and_the_way_out(tmp_path: P
     text = format_base_redefinitions({tmp_path / "layout.css": ["button", ".chip.on"]})
     assert "layout.css" in text and "'button'" in text and "'.chip.on'" in text
     assert "开票回 msui" in text
+
+
+def _parse_rgba(rgba: str) -> tuple[int, int, int, float]:
+    match = re.fullmatch(
+        r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)", rgba.strip()
+    )
+    assert match, f"不是预期的 rgba() 晕染值：{rgba!r}"
+    return (
+        int(match.group(1)),
+        int(match.group(2)),
+        int(match.group(3)),
+        float(match.group(4)),
+    )
+
+
+def _hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
+    value = hex_color.lstrip("#")
+    return (
+        float(int(value[0:2], 16)),
+        float(int(value[2:4], 16)),
+        float(int(value[4:6], 16)),
+    )
+
+
+def _rgb_contrast(fg_rgb: tuple[float, float, float], bg_rgb: tuple[float, float, float]) -> float:
+    def lum(rgb: tuple[float, float, float]) -> float:
+        channels = []
+        for channel in rgb:
+            raw = channel / 255.0
+            channels.append(raw / 12.92 if raw <= 0.03928 else ((raw + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+    first, second = lum(fg_rgb), lum(bg_rgb)
+    lighter, darker = max(first, second), min(first, second)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def _blend_stack_hex(bg_hex: str, *rgba_layers: str) -> str:
+    cur = bg_hex
+    for layer in rgba_layers:
+        r, g, b, alpha = _parse_rgba(layer)
+        br, bg, bb = int(cur[1:3], 16), int(cur[3:5], 16), int(cur[5:7], 16)
+        cur = "#{:02x}{:02x}{:02x}".format(
+            round(r * alpha + br * (1 - alpha)),
+            round(g * alpha + bg * (1 - alpha)),
+            round(b * alpha + bb * (1 - alpha)),
+        )
+    return cur
+
+
+def _blend_stack_rgb(bg_hex: str, *rgba_layers: str) -> tuple[float, float, float]:
+    r, g, b = _hex_to_rgb(bg_hex)
+    for layer in rgba_layers:
+        fr, fg, fb, alpha = _parse_rgba(layer)
+        r = fr * alpha + r * (1.0 - alpha)
+        g = fg * alpha + g * (1.0 - alpha)
+        b = fb * alpha + b * (1.0 - alpha)
+    return (r, g, b)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
+    theme: str, all_tokens: dict[str, str], light_text: str
+):
+    """单层与多层半透明叠底（含失败日志组头悬停、组内失败行、错误条重试按钮悬停）均严格 >= 4.5:1。"""
+    merged = (
+        all_tokens
+        if theme == "dark"
+        else merge_tokens(all_tokens, parse_tokens(light_text))
+    )
+    single_layer_cases: list[tuple[str, str, str, tuple[str, ...]]] = []
+    for surface in ("win", "card", "card-hover"):
+        for fg, tint in (
+            ("muted", "wash"),
+            ("ok", "ok-bg"),
+            ("warn", "warn-bg"),
+            ("info", "info-bg"),
+            ("error", "error-bg"),
+        ):
+            single_layer_cases.append((f"{fg} @ {surface}+{tint}", fg, surface, (tint,)))
+
+    multi_layer_cases: list[tuple[str, str, str, tuple[str, ...]]] = [
+        # 失败日志组头悬停：win -> error-bg -> wash
+        ("runlog error head:hover muted", "muted", "win", ("error-bg", "wash")),
+        ("runlog error head:hover error", "error", "win", ("error-bg", "wash")),
+        ("runlog error head:hover text", "text", "win", ("error-bg", "wash")),
+        ("runlog error head:hover text-dim", "text-dim", "win", ("error-bg", "wash")),
+        # 失败日志组内失败行：win -> error-bg -> error-bg
+        ("runlog error+line.error muted", "muted", "win", ("error-bg", "error-bg")),
+        ("runlog error+line.error error", "error", "win", ("error-bg", "error-bg")),
+        ("runlog error+line.error text", "text", "win", ("error-bg", "error-bg")),
+        # 失败日志组内信息/告警行：win -> error-bg
+        ("runlog error+line.info lv", "info", "win", ("error-bg",)),
+        ("runlog error+line.warn lv", "warn", "win", ("error-bg",)),
+        # 错误提示条重试按钮悬停：card / card-hover / win -> error-bg -> error-wash
+        ("notice.error btn:hover (card)", "error", "card", ("error-bg", "error-wash")),
+        ("notice.error btn:hover (card-hover)", "error", "card-hover", ("error-bg", "error-wash")),
+        ("notice.error btn:hover (win)", "error", "win", ("error-bg", "error-wash")),
+        # 表格选中行 tr.sel（card -> wash）内嵌套 .pill / .notice.error button:hover
+        ("tr.sel .pill muted", "muted", "card", ("wash", "wash")),
+        ("tr.sel .pill.ok", "ok", "card", ("wash", "ok-bg")),
+        ("tr.sel .pill.warn", "warn", "card", ("wash", "warn-bg")),
+        ("tr.sel .pill.info", "info", "card", ("wash", "info-bg")),
+        ("tr.sel .pill.error", "error", "card", ("wash", "error-bg")),
+        ("tr.sel .notice.error btn:hover", "error", "card", ("wash", "error-bg", "error-wash")),
+    ]
+
+    for label, fg, surface, layers in single_layer_cases + multi_layer_cases:
+        layer_values = tuple(merged[name] for name in layers)
+        composited_hex = _blend_stack_hex(merged[surface], *layer_values)
+        ratio_8bit = contrast_ratio(merged[fg], composited_hex)
+        ratio_float = _rgb_contrast(_hex_to_rgb(merged[fg]), _blend_stack_rgb(merged[surface], *layer_values))
+        assert ratio_8bit >= TEXT_MINIMUM, (
+            f"{theme} 下 {label}（8-bit {merged[fg]} on {composited_hex}）"
+            f" 只有 {ratio_8bit:.3f}:1，要求严格 >= {TEXT_MINIMUM}:1"
+        )
+        assert ratio_float >= TEXT_MINIMUM, (
+            f"{theme} 下 {label}（浮点叠色）只有 {ratio_float:.3f}:1，要求严格 >= {TEXT_MINIMUM}:1"
+        )
+
+    # 禁用态表单控件（color: var(--muted) + ::placeholder: var(--muted) 画在 background: var(--win)，无 opacity 压暗）
+    assert contrast_ratio(merged["muted"], merged["win"]) >= TEXT_MINIMUM
+    assert contrast_ratio(merged["muted"], merged["win"]) >= DISABLED_MINIMUM
+
+    # 全局选区（::selection: bg=--text, fg=--win）：文字严格 >= 4.5:1，选区底对所有实色与叠底表面 >= 3.0:1
+    assert contrast_ratio(merged["win"], merged["text"]) >= TEXT_MINIMUM
+    selection_surfaces: list[tuple[str, str, tuple[str, ...]]] = [
+        ("win", "win", ()),
+        ("card", "card", ()),
+        ("card-hover", "card-hover", ()),
+        ("card+wash (tr.sel)", "card", ("wash",)),
+        ("win+wash", "win", ("wash",)),
+        ("win+error-bg", "win", ("error-bg",)),
+        ("win+error-bg+wash", "win", ("error-bg", "wash")),
+        ("win+error-bg+error-bg", "win", ("error-bg", "error-bg")),
+        ("card+error-bg+error-wash", "card", ("error-bg", "error-wash")),
+        ("card-hover+error-bg+error-wash", "card-hover", ("error-bg", "error-wash")),
+        ("tr.sel+wash", "card", ("wash", "wash")),
+        ("tr.sel+error-bg+error-wash", "card", ("wash", "error-bg", "error-wash")),
+        ("card+ok-bg", "card", ("ok-bg",)),
+        ("card+warn-bg", "card", ("warn-bg",)),
+        ("card+info-bg", "card", ("info-bg",)),
+    ]
+    for sname, base_surface, layers in selection_surfaces:
+        layer_values = tuple(merged[name] for name in layers)
+        comp_hex = _blend_stack_hex(merged[base_surface], *layer_values) if layers else merged[base_surface]
+        comp_rgb = _blend_stack_rgb(merged[base_surface], *layer_values) if layers else _hex_to_rgb(merged[base_surface])
+        r8 = contrast_ratio(merged["text"], comp_hex)
+        rf = _rgb_contrast(_hex_to_rgb(merged["text"]), comp_rgb)
+        assert r8 >= CONTROL_MINIMUM and rf >= CONTROL_MINIMUM, (
+            f"{theme} 下 ::selection 底 --text 对 {sname} 区分度仅 {r8:.3f}/{rf:.3f}:1，要求 >= {CONTROL_MINIMUM}:1"
+        )
+
+    # 品牌红底反色选区（nav a.cur::selection / .step.done .num i::selection: bg=--on-brand, fg=--brand）
+    assert contrast_ratio(merged["brand"], merged["on-brand"]) >= TEXT_MINIMUM
+    for bg_name in ("brand", "brand-down"):
+        assert contrast_ratio(merged["on-brand"], merged[bg_name]) >= CONTROL_MINIMUM
