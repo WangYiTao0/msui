@@ -53,7 +53,7 @@ small { font-size: 12px; color: var(--muted); }
 a { color: var(--info); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 hr { border: 0; border-top: 1px solid var(--border); }
-::selection { background: var(--brand); color: var(--on-brand); }
+::selection { background: var(--text); color: var(--win); }
 
 /* 滚动条：不限定在某个容器上，任何滚动区都同一套；track/corner 染 --win
    与窗口底融为一体，thumb 沿用分隔线的 hover 色。

@@ -1725,9 +1725,9 @@ def _resolve_cascade(matching_selectors: set[str], css: str = BASE) -> dict[str,
 
 
 def test_browser_surfaces_and_narrow_overflow_guards():
-    """选区采用双主题高对比品牌实色 + 品牌底反色；窄窗与长文本防溢出闭环。"""
+    """选区采用双主题高对比黑白反色 + 品牌底反色；窄窗与长文本防溢出闭环。"""
     sel = rule("::selection")
-    assert "background: var(--brand)" in sel and "color: var(--on-brand)" in sel
+    assert "background: var(--text)" in sel and "color: var(--win)" in sel
     inv_sel = rule(".step.done .num i::selection")
     assert "background: var(--on-brand)" in inv_sel and "color: var(--brand)" in inv_sel
     assert "accent-color: var(--brand)" in rule("input, textarea, select, .input")
@@ -1742,7 +1742,7 @@ def test_browser_surfaces_and_narrow_overflow_guards():
 
 
 def test_disabled_controls_keep_resting_visual_state_on_hover():
-    """按 CSS 层叠顺序验证每个组件的最终生效声明，删掉任意一条禁用态规则都会红。"""
+    """按 CSS 层叠顺序验证每个组件（含 .btn 别名与通用禁用规则）的最终生效声明。"""
     # 1. 表单控件禁用态
     for tag in ("input", "textarea", "select"):
         final = _resolve_cascade({tag, f"{tag}:disabled"})
@@ -1750,24 +1750,41 @@ def test_disabled_controls_keep_resting_visual_state_on_hover():
         assert final["cursor"] == "not-allowed"
         assert final["background"] == "var(--win)"
 
-    # 2. 主按钮禁用悬停：不掉回 transparent 也不变 --brand-down
-    primary = _resolve_cascade({
-        "button", "button:hover", "button:disabled", "button:disabled:hover",
-        "button.primary", "button.primary:hover", "button.primary:disabled:hover",
-    })
-    assert primary["background"] == "var(--brand)"
-    assert primary["color"] == "var(--on-brand)"
+    # 2. 通用按钮禁用态（button 与 .btn 两条路径）
+    for base_sel in ("button", ".btn"):
+        disabled_base = _resolve_cascade({
+            base_sel, f"{base_sel}:hover", f"{base_sel}:disabled", f"{base_sel}:disabled:hover",
+        })
+        assert disabled_base["opacity"] == ".5"
+        assert disabled_base["cursor"] == "default"
+        assert disabled_base["transform"] == "none"
+        assert disabled_base["background"] == "transparent"
+        assert disabled_base["color"] == "var(--text-dim)"
 
-    # 3. 错误提示条内按钮禁用悬停：不出现 --error-wash 提亮罩
-    notice_btn = _resolve_cascade({
-        "button", "button:hover", "button:disabled", "button:disabled:hover",
-        ".notice.error button", ".notice.error button:hover",
-        ".notice.error button:disabled:hover",
-    })
-    assert notice_btn["background"] == "transparent"
-    assert notice_btn["color"] == "var(--error)"
+    # 3. 主按钮禁用悬停（button.primary 与 .btn.primary 两条路径）：不掉回 transparent 也不变 --brand-down
+    for base_sel in ("button", ".btn"):
+        primary = _resolve_cascade({
+            base_sel, f"{base_sel}:hover", f"{base_sel}:disabled", f"{base_sel}:disabled:hover",
+            f"{base_sel}.primary", f"{base_sel}.primary:hover", f"{base_sel}.primary:disabled:hover",
+        })
+        assert primary["opacity"] == ".5"
+        assert primary["cursor"] == "default"
+        assert primary["background"] == "var(--brand)"
+        assert primary["color"] == "var(--on-brand)"
 
-    # 4. 分段选择（未选中 / 已选中）禁用悬停
+    # 4. 错误提示条内按钮禁用悬停（button 与 .btn 两条路径）：不出现 --error-wash 提亮罩
+    for base_sel in ("button", ".btn"):
+        notice_btn = _resolve_cascade({
+            base_sel, f"{base_sel}:hover", f"{base_sel}:disabled", f"{base_sel}:disabled:hover",
+            f".notice.error {base_sel}", f".notice.error {base_sel}:hover",
+            f".notice.error {base_sel}:disabled:hover",
+        })
+        assert notice_btn["opacity"] == ".5"
+        assert notice_btn["cursor"] == "default"
+        assert notice_btn["background"] == "transparent"
+        assert notice_btn["color"] == "var(--error)"
+
+    # 5. 分段选择（未选中 / 已选中）禁用悬停
     seg_off = _resolve_cascade({
         "button", "button:hover", "button:disabled", "button:disabled:hover",
         ".seg button", ".seg button:hover", ".seg button:disabled:hover",
@@ -1783,7 +1800,7 @@ def test_disabled_controls_keep_resting_visual_state_on_hover():
     assert seg_on["background"] == "var(--wash)"
     assert seg_on["color"] == "var(--text)"
 
-    # 5. 筛选片（未选中 / 已选中）禁用悬停
+    # 6. 筛选片（未选中 / 已选中）禁用悬停
     chip_off = _resolve_cascade({
         "button", "button:hover", "button:disabled", "button:disabled:hover",
         ".chip", ".chip:hover", "button.chip:disabled:hover",
@@ -1799,7 +1816,7 @@ def test_disabled_controls_keep_resting_visual_state_on_hover():
     assert chip_on["background"] == "var(--wash)"
     assert chip_on["color"] == "var(--text)"
 
-    # 6. 开关（关态 / 开态）禁用悬停
+    # 7. 开关（关态 / 开态）禁用悬停
     switch_off = _resolve_cascade({
         "button", "button:hover", "button:disabled", "button:disabled:hover",
         "button.switch", "button.switch:hover",

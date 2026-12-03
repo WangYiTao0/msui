@@ -364,7 +364,7 @@ def _token_css() -> str:
 _CSS = """
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.7 "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;color:var(--text);background:var(--win)}
-::selection{background:var(--brand);color:var(--on-brand)}
+::selection{background:var(--text);color:var(--win)}
 :focus-visible{outline:2px solid var(--info);outline-offset:2px}
 nav{position:fixed;top:0;left:0;bottom:0;width:270px;overflow:auto;background:var(--card);border-right:1px solid var(--border);padding:var(--space-4) var(--space-3);font-size:13.5px}
 nav a{display:block;padding:4px 8px;border-radius:5px;color:var(--text);text-decoration:none}

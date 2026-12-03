@@ -400,7 +400,7 @@ def test_generated_doc_has_color_scheme_focus_ring_and_clear_heading_scale(tmp_p
     page = (out / "index.html").read_text(encoding="utf-8")
     assert "color-scheme:dark" in page and "color-scheme:light" in page
     assert ":focus-visible{outline:2px solid var(--info)" in page
-    assert "::selection{background:var(--brand);color:var(--on-brand)}" in page
+    assert "::selection{background:var(--text);color:var(--win)}" in page
     assert "nav a.cur::selection{background:var(--on-brand);color:var(--brand)}" in page
     h1_size = int(re.search(r"h1\{[^}]*font-size:(\d+)px", page).group(1))
     h2_size = int(re.search(r"h2\{[^}]*font-size:(\d+)px", page).group(1))

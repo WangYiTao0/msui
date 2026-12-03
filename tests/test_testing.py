@@ -829,7 +829,7 @@ def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
         else merge_tokens(all_tokens, parse_tokens(light_text))
     )
     single_layer_cases: list[tuple[str, str, str, tuple[str, ...]]] = []
-    for surface in ("win", "card"):
+    for surface in ("win", "card", "card-hover"):
         for fg, tint in (
             ("muted", "wash"),
             ("ok", "ok-bg"),
@@ -852,8 +852,9 @@ def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
         # 失败日志组内信息/告警行：win -> error-bg
         ("runlog error+line.info lv", "info", "win", ("error-bg",)),
         ("runlog error+line.warn lv", "warn", "win", ("error-bg",)),
-        # 错误提示条重试按钮悬停：card/win -> error-bg -> error-wash
+        # 错误提示条重试按钮悬停：card / card-hover / win -> error-bg -> error-wash
         ("notice.error btn:hover (card)", "error", "card", ("error-bg", "error-wash")),
+        ("notice.error btn:hover (card-hover)", "error", "card-hover", ("error-bg", "error-wash")),
         ("notice.error btn:hover (win)", "error", "win", ("error-bg", "error-wash")),
     ]
 
@@ -870,10 +871,34 @@ def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
             f"{theme} 下 {label}（浮点叠色）只有 {ratio_float:.3f}:1，要求严格 >= {TEXT_MINIMUM}:1"
         )
 
-    # 选区（::selection 与品牌色底上的反色选区）：文字严格 >= 4.5:1，选区底与未选中底严格 >= 3.0:1
-    assert contrast_ratio(merged["on-brand"], merged["brand"]) >= TEXT_MINIMUM
+    # 全局选区（::selection: bg=--text, fg=--win）：文字严格 >= 4.5:1，选区底对所有实色与叠底表面 >= 3.0:1
+    assert contrast_ratio(merged["win"], merged["text"]) >= TEXT_MINIMUM
+    selection_surfaces: list[tuple[str, str, tuple[str, ...]]] = [
+        ("win", "win", ()),
+        ("card", "card", ()),
+        ("card-hover", "card-hover", ()),
+        ("card+wash (tr.sel)", "card", ("wash",)),
+        ("win+wash", "win", ("wash",)),
+        ("win+error-bg", "win", ("error-bg",)),
+        ("win+error-bg+wash", "win", ("error-bg", "wash")),
+        ("win+error-bg+error-bg", "win", ("error-bg", "error-bg")),
+        ("card+error-bg+error-wash", "card", ("error-bg", "error-wash")),
+        ("card-hover+error-bg+error-wash", "card-hover", ("error-bg", "error-wash")),
+        ("card+ok-bg", "card", ("ok-bg",)),
+        ("card+warn-bg", "card", ("warn-bg",)),
+        ("card+info-bg", "card", ("info-bg",)),
+    ]
+    for sname, base_surface, layers in selection_surfaces:
+        layer_values = tuple(merged[name] for name in layers)
+        comp_hex = _blend_stack_hex(merged[base_surface], *layer_values) if layers else merged[base_surface]
+        comp_rgb = _blend_stack_rgb(merged[base_surface], *layer_values) if layers else _hex_to_rgb(merged[base_surface])
+        r8 = contrast_ratio(merged["text"], comp_hex)
+        rf = _rgb_contrast(_hex_to_rgb(merged["text"]), comp_rgb)
+        assert r8 >= CONTROL_MINIMUM and rf >= CONTROL_MINIMUM, (
+            f"{theme} 下 ::selection 底 --text 对 {sname} 区分度仅 {r8:.3f}/{rf:.3f}:1，要求 >= {CONTROL_MINIMUM}:1"
+        )
+
+    # 品牌红底反色选区（nav a.cur::selection / .step.done .num i::selection: bg=--on-brand, fg=--brand）
     assert contrast_ratio(merged["brand"], merged["on-brand"]) >= TEXT_MINIMUM
-    for bg_name in ("card", "win"):
-        assert contrast_ratio(merged["brand"], merged[bg_name]) >= CONTROL_MINIMUM
     for bg_name in ("brand", "brand-down"):
         assert contrast_ratio(merged["on-brand"], merged[bg_name]) >= CONTROL_MINIMUM
