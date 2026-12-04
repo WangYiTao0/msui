@@ -1,11 +1,12 @@
 """样式资产的两态定位与 tokens 解析。
 
-这个模块管三份 css 与两份 js：`tokens.css`（唯一色源，见该文件头注释）、
+这个模块管三份 css 与三份 js：`tokens.css`（唯一色源，见该文件头注释）、
 `tokens-light.css`（官方浅色主题：只在 `:root[data-theme="light"]` 下覆写
 同名 token，消费者 opt-in）、`base.css`（通用组件默认样式，色彩只许
 var(--…) 引用 tokens）与 `theme.js`（深浅切换：读写 localStorage 的 `theme`
 键、开窗前设好主题，消费者 opt-in）、`runlog.js`（运行日志区：按 js_api 方法名
-增量轮询 `msui.runlog.RunLog`、两层折叠，消费者 opt-in）。
+增量轮询 `msui.runlog.RunLog`、两层折叠，消费者 opt-in）、`zoom.js`（整页缩放与
+Ctrl 快捷键助手，消费者 opt-in）。
 
 **资源定位是 dev / frozen 两态**：
 
@@ -36,6 +37,7 @@ __all__ = [
     "THEME_JS_NAME",
     "RUNLOG_JS_NAME",
     "TOKENS_LIGHT_CSS_NAME",
+    "ZOOM_JS_NAME",
     "asset_datas",
     "asset_path",
     "base_css_path",
@@ -53,6 +55,7 @@ TOKENS_LIGHT_CSS_NAME = "tokens-light.css"
 BASE_CSS_NAME = "base.css"
 THEME_JS_NAME = "theme.js"
 RUNLOG_JS_NAME = "runlog.js"
+ZOOM_JS_NAME = "zoom.js"
 
 # 全部静态资产。**逐文件列名，不用目录通配**：目录通配会把 .py / __pycache__
 # 一起收进 datas，而且「收了哪些文件」就没有单一来源可查了。
@@ -64,7 +67,7 @@ RUNLOG_JS_NAME = "runlog.js"
 # 在 JS 里同样合法。runlog.js（运行日志区，票 #29）同理：页面没有 [data-runlog]
 # 标记、不 <script> 它就什么都不做。
 ASSET_NAMES = (
-    TOKENS_CSS_NAME, BASE_CSS_NAME, TOKENS_LIGHT_CSS_NAME, THEME_JS_NAME, RUNLOG_JS_NAME,
+    TOKENS_CSS_NAME, BASE_CSS_NAME, TOKENS_LIGHT_CSS_NAME, THEME_JS_NAME, RUNLOG_JS_NAME, ZOOM_JS_NAME,
 )
 
 # 冻结产物里这个包的相对目录（"msui"）。从 __package__ 算，不手抄：

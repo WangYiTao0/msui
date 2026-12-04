@@ -96,6 +96,17 @@
    * 实色 --card，文字对比度按那个底校。 */
   --scrim: rgba(11, 11, 13, 0.66);
 
+  /* ---- 表格行态 / 焦点环 / 浮层阴影 / 改动闪烁（0.15.0 起） ----
+   * 表格选中行（--row-selected，与既有下游命名对齐）与锁定行（--lock-bg）用实色
+   * （冻结列贴在上面不透底；深色 --row-selected 上不直接画 --brand 控件）；
+   * --focus-ring 用于键盘聚焦轮廓；--shadow-pop 与 --flash（仅限瞬态脉冲高亮）
+   * 是半透明叠加层，已登记进 testing.NON_HEX_TOKENS。 */
+  --row-selected: #1d2635;
+  --lock-bg: #222228;
+  --focus-ring: #60a5fa;
+  --shadow-pop: rgba(0, 0, 0, 0.5);
+  --flash: rgba(251, 191, 36, 0.32);
+
   /* ---- 字号：展示型大读数 ----
    * 计数器、倒计时这类页面的主角数字：h1（18px）承载不了「一眼读数」，
    * 这一档给 base.css 的 .display 类用。48px 是对着 560×520 真机窗口

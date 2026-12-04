@@ -82,4 +82,11 @@
   --brand-tint-border: rgba(219, 2, 29, 0.30);
   --wash: rgba(0, 0, 0, 0.05);
   --scrim: rgba(24, 24, 27, 0.45);
+
+  /* ---- 表格行态 / 焦点环 / 浮层阴影 / 改动闪烁（0.15.0 起） ---- */
+  --row-selected: #eaf1fe;
+  --lock-bg: #f0f0f3;
+  --focus-ring: #1d4ed8;
+  --shadow-pop: rgba(24, 24, 27, 0.14);
+  --flash: rgba(245, 158, 11, 0.30);
 }

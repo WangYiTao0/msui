@@ -213,6 +213,8 @@ NON_HEX_TOKENS = frozenset(
         # 3.0 就卡在那一对上，白名单一放它进来那条闸门就形同虚设。
         "wash",  # hover 提亮罩 / 中性提示条底
         "scrim",  # 模态对话框 ::backdrop 的半透明遮罩
+        "shadow-pop",  # 浮层阴影（半透明，0.15.0）
+        "flash",  # 改动高亮闪烁底（半透明，0.15.0）
     }
 )
 
@@ -418,6 +420,18 @@ BASE_TOKEN_PAIRS: tuple[TokenPair, ...] = (
     # 现在轨道是实色凹陷底，实测 3.78:1（数字与取值理由见 tokens.css 的
     # --track 注释）。
     TokenPair("进度条填充 brand（track 底）", "brand", "track", CONTROL_MINIMUM),
+    # ---- 焦点环与表格行态（0.15.0） ----
+    TokenPair("焦点环 focus-ring（card 底）", "focus-ring", "card", CONTROL_MINIMUM),
+    TokenPair("焦点环 focus-ring（card-hover 底）", "focus-ring", "card-hover", CONTROL_MINIMUM),
+    TokenPair("焦点环 focus-ring（win 底）", "focus-ring", "win", CONTROL_MINIMUM),
+    TokenPair("焦点环 focus-ring（row-selected 底）", "focus-ring", "row-selected", CONTROL_MINIMUM),
+    TokenPair("焦点环 focus-ring（lock-bg 底）", "focus-ring", "lock-bg", CONTROL_MINIMUM),
+    TokenPair("主文字 text（row-selected 底）", "text", "row-selected", TEXT_MINIMUM),
+    TokenPair("次要文字 text-dim（row-selected 底）", "text-dim", "row-selected", TEXT_MINIMUM),
+    TokenPair("弱化文字 muted（row-selected 底）", "muted", "row-selected", DISABLED_MINIMUM),
+    TokenPair("主文字 text（lock-bg 底）", "text", "lock-bg", TEXT_MINIMUM),
+    TokenPair("次要文字 text-dim（lock-bg 底）", "text-dim", "lock-bg", TEXT_MINIMUM),
+    TokenPair("弱化文字 muted（lock-bg 底）", "muted", "lock-bg", DISABLED_MINIMUM),
     # 开关关态的滑块画在凹陷槽 --track 上：「现在是关」靠的就是这颗滑块，所以
     # 它按控件档登记。参考实现的「--on-brand 滑块 × --border-hover 轨道」浅色
     # 下只有 1.97:1，过不了这一档，于是关态改成与进度条同一套凹陷槽。

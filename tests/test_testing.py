@@ -610,6 +610,7 @@ def test_scan_skips_the_landed_copies_by_default(tmp_path: Path):
         BASE_CSS_NAME,
         THEME_JS_NAME,
         RUNLOG_JS_NAME,
+        "zoom.js",
         "override.css",
     }
     # 由 ASSET_NAMES 派生：新增落地资产时允许清单自动跟上，不必散改

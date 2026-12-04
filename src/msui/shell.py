@@ -31,6 +31,7 @@ from typing import Literal
 # 形态），模块本体在函数体里按 `guard.` 访问，不被参数遮蔽。
 from msui import single_instance as guard
 from msui.chrome import apply_dark_chrome
+from msui.zoom import fit_window_size, read_work_area
 
 __all__ = [
     "HEADLESS_SIGNAL_ENV",
@@ -249,6 +250,7 @@ def run(
     version: str | None = None,
     hidden: bool = False,
     text_select: bool = True,
+    fit_work_area: bool = False,
     single_instance: str | Literal[False],
     before_start: Callable[..., object] | None = None,
     on_ready: Callable[..., object] | None = None,
@@ -295,6 +297,10 @@ def run(
     就复制不出来，消费者只好各自在 CSS 里硬压（票 #17）。按钮、分段、开关、
     标签这些控件「点击时不误选中」由 base.css 自己声明 ``user-select: none``，
     不靠这个开关。确实不想让文字可选的程序传 False。
+
+    `fit_work_area`：为 True 时开窗前先读主屏逻辑可用区（:func:`msui.zoom.read_work_area`），
+    将初始 ``width`` / ``height`` / ``min_size`` 限制在可用区内，防止 150% 缩放笔记本开窗出屏；
+    默认 False（保持既有调用方的精确几何尺寸）。
 
     `before_start(window)`：窗口**已建、主循环未起**那个空档里的钩子，在
     **主线程**上同步调用。必须先于循环存在的东西（比如托盘）挂这里：早于
@@ -352,6 +358,9 @@ def run(
         if version is not None:
             purge_stale_webview_storage(storage, version)
         storage.mkdir(parents=True, exist_ok=True)
+
+    if fit_work_area:
+        width, height, min_size = fit_window_size(width, height, min_size, read_work_area())
 
     window = webview.create_window(
         title,
