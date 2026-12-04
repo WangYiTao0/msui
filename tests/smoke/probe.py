@@ -251,7 +251,7 @@ def theme_persist_main(role: str) -> int:
         title=f"msui-smoke-probe-theme-{role}",
         hidden=True,
         storage_dir=os.environ[THEME_STORAGE_ENV],
-        single_instance=False,
+        single_instance="msui-smoke-probe-theme",
         on_ready=on_ready_persist,
     )
     print(f"THEME-PERSIST {role} " + (seen[0] if seen else "never-ran"), flush=True)
@@ -309,7 +309,7 @@ def runlog_persist_main(role: str) -> int:
         title=f"msui-smoke-probe-runlog-{role}",
         hidden=True,
         storage_dir=os.environ[RUNLOG_STORAGE_ENV],
-        single_instance=False,
+        single_instance="msui-smoke-probe-runlog",
         on_ready=on_ready_persist,
     )
     print(f"RUNLOG-PERSIST {role} " + (seen[0] if seen else "never-ran"), flush=True)

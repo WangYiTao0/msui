@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+import socket
 import sys
 import types
 from pathlib import Path
@@ -165,7 +166,7 @@ def test_run_with_storage_dir_starts_with_private_mode_false(monkeypatch, tmp_pa
 
 
 def test_run_without_storage_dir_leaves_storage_untouched(monkeypatch):
-    """不传 storage_dir → 不递 private_mode / storage_path，全按 pywebview 默认走。
+    """不传 storage_dir → 不递 private_mode / storage_path / http_port，全按 pywebview 默认走。
     共享运行时不许自己发明一个默认数据目录。"""
     calls = _install_fake_webview(monkeypatch)
     shell.run(PAGE, single_instance=False)
@@ -173,6 +174,145 @@ def test_run_without_storage_dir_leaves_storage_untouched(monkeypatch):
     _args, kwargs = calls.start[0]
     assert "storage_path" not in kwargs
     assert "private_mode" not in kwargs
+    assert "http_port" not in kwargs
+
+
+def test_run_with_storage_dir_passes_non_default_http_port(monkeypatch, tmp_path):
+    """传 storage_dir（private_mode=False）时必须显式传 http_port，避开 pywebview 默认的 42001。"""
+    calls = _install_fake_webview(monkeypatch)
+    storage = tmp_path / "webview"
+    shell.run(PAGE, storage_dir=storage, single_instance=False)
+
+    _args, kwargs = calls.start[0]
+    port = kwargs["http_port"]
+    assert isinstance(port, int)
+    assert 1024 <= port <= 65535
+    assert port != 42001
+
+
+def test_run_with_storage_dir_isolates_ports_by_app_id_and_stays_stable(monkeypatch, tmp_path):
+    """不同 single_instance id 拿到各自的专属端口（不串页）；同一 id 重启拿同一端口（留住 localStorage）。"""
+    calls = _install_fake_webview(monkeypatch)
+    _stub_guard(monkeypatch, allowed=True)
+
+    shell.run(PAGE, storage_dir=tmp_path / "a", single_instance="app-alpha")
+    shell.run(PAGE, storage_dir=tmp_path / "b", single_instance="app-beta")
+    shell.run(PAGE, storage_dir=tmp_path / "a2", single_instance="app-alpha")
+
+    port_alpha_1 = calls.start[0][1]["http_port"]
+    port_beta = calls.start[1][1]["http_port"]
+    port_alpha_2 = calls.start[2][1]["http_port"]
+    assert port_alpha_1 != port_beta
+    assert port_alpha_1 == port_alpha_2
+    assert port_alpha_1 != 42001
+    assert port_beta != 42001
+
+
+def test_pick_http_port_falls_back_when_preferred_port_is_occupied():
+    """专属端口被本机其他进程（含设了 SO_REUSEADDR 的 WSGIServer）占住时，自动回退空闲端口。"""
+    preferred = shell._preferred_port_for_app("app-beta")
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as blocker:
+        blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        blocker.bind(("127.0.0.1", preferred))
+        blocker.listen(1)
+
+        fallback = shell.pick_http_port("app-beta")
+        assert fallback != preferred
+        assert fallback != 42001
+        assert 1024 <= fallback <= 65535
+        # 确认回退端口此刻确实可用
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as verify:
+            verify.bind(("127.0.0.1", fallback))
+
+
+def test_pick_http_port_reuses_preferred_port_across_time_wait():
+    """WSGIServer 服务完关闭留下 TIME_WAIT 后立刻重开，仍稳定命中专属端口（保住 localStorage）。"""
+    import threading
+    import urllib.request
+    from wsgiref.simple_server import WSGIRequestHandler, make_server
+
+    class _Quiet(WSGIRequestHandler):
+        def log_message(self, format, *args):  # noqa: A002
+            pass
+
+    def _app(_environ, start_response):
+        start_response("200 OK", [("Content-Type", "text/plain")])
+        return [b"ok"]
+
+    app_id = "app-timewait-check"
+    port = shell.pick_http_port(app_id)
+    assert port == shell._preferred_port_for_app(app_id)
+
+    srv = make_server("127.0.0.1", port, _app, handler_class=_Quiet)
+    t = threading.Thread(target=srv.handle_request, daemon=True)
+    t.start()
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2) as resp:
+        assert resp.read() == b"ok"
+        t.join(timeout=2)
+    srv.server_close()
+
+    # 关闭后立刻重开，TIME_WAIT 不应把应用打回随机端口
+    assert shell.pick_http_port(app_id) == port
+
+
+@pytest.mark.parametrize(
+    ("winerror", "connect_rc", "expected"),
+    [
+        (10048, 10061, True),   # WSAEADDRINUSE + WSAECONNREFUSED => 仅 TIME_WAIT，可复用
+        (10048, 0, False),      # WSAEADDRINUSE + 连接成功 => 有活跃监听者，不可用
+        (10048, 10035, False),  # WSAEADDRINUSE + 超时/WSAEWOULDBLOCK => 保守判不可用
+        (10013, None, False),   # WSAEACCES（如 Hyper-V 保留段）=> 直接判不可用，不探测连接
+    ],
+)
+def test_is_port_available_windows_branch(monkeypatch, winerror, connect_rc, expected):
+    """跨平台覆盖 Windows 下 _is_port_available 的 bind + connect_ex 判据分支。"""
+    monkeypatch.setattr(shell.sys, "platform", "win32")
+    monkeypatch.setattr(shell, "_disable_windows_syn_retransmissions", lambda _s: None)
+    seen = SimpleNamespace(setsockopt_called=False, connect_called=False, timeout=None)
+
+    class _FakeWinError(OSError):
+        def __init__(self, code: int) -> None:
+            super().__init__(f"winerror {code}")
+            self.winerror = code
+
+    class _FakeSocket:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def setsockopt(self, *_args):
+            seen.setsockopt_called = True
+
+        def bind(self, _addr):
+            raise _FakeWinError(winerror)
+
+        def settimeout(self, value):
+            seen.timeout = value
+
+        def connect_ex(self, _addr):
+            seen.connect_called = True
+            return connect_rc
+
+    monkeypatch.setattr(shell.socket, "socket", lambda *_a, **_kw: _FakeSocket())
+
+    assert shell._is_port_available(45000) is expected
+    assert seen.setsockopt_called is False
+    if connect_rc is None:
+        assert seen.connect_called is False
+    else:
+        assert seen.connect_called is True
+        assert seen.timeout >= 2.5
+
+
+def test_pick_http_port_without_app_id_returns_bindable_free_port():
+    """single_instance=False 时（app_id=None）直接向系统要空闲端口。"""
+    port = shell.pick_http_port(None)
+    assert 1024 <= port <= 65535
+    assert port != 42001
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as verify:
+        verify.bind(("127.0.0.1", port))
 
 
 def test_run_without_storage_dir_never_purges(monkeypatch):

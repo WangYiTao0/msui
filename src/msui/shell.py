@@ -17,9 +17,12 @@
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import shutil
+import socket
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
@@ -32,9 +35,123 @@ from msui.chrome import apply_dark_chrome
 __all__ = [
     "HEADLESS_SIGNAL_ENV",
     "HeadlessWindowRefused",
+    "pick_http_port",
     "purge_stale_webview_storage",
     "run",
 ]
+
+# 专属本地 HTTP 端口段（用于 private_mode=False 时隔离各应用的 origin）。
+# 避开 pywebview 默认的 42001，也避开常见的 Windows 动态端口段（49152–65535）。
+_PYWEBVIEW_DEFAULT_HTTP_PORT = 42001
+_APP_PORT_BASE = 42100
+_APP_PORT_SPAN = 6900  # 42100..48999
+_WSAEADDRINUSE = 10048
+_WSAECONNREFUSED = 10061
+_SIO_TCP_INITIAL_RTO = 0x98000011
+_TCP_INITIAL_RTO_UNSPECIFIED_RTT = 0xFFFF
+_TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS = 0xFE
+
+
+def _preferred_port_for_app(app_id: str) -> int:
+    """由 app_id 确定性算出一个专属候选端口（不碰网络）。"""
+    digest = hashlib.sha256(app_id.encode("utf-8")).digest()
+    offset = int.from_bytes(digest[:4], "big") % _APP_PORT_SPAN
+    return _APP_PORT_BASE + offset
+
+
+def _disable_windows_syn_retransmissions(sock: socket.socket) -> None:
+    """在 Windows 10 1709+ / 11 上关闭回环探测的 SYN 重传，使未监听端口毫秒级返回 10061。"""
+    import ctypes
+    from ctypes import wintypes
+
+    class _TcpInitialRtoParams(ctypes.Structure):
+        _fields_ = [
+            ("Rtt", ctypes.c_ushort),
+            ("MaxSynRetransmissions", ctypes.c_ubyte),
+        ]
+
+    try:
+        ws2_32 = ctypes.WinDLL("ws2_32")
+        params = _TcpInitialRtoParams(
+            _TCP_INITIAL_RTO_UNSPECIFIED_RTT,
+            _TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS,
+        )
+        bytes_returned = wintypes.DWORD(0)
+        ws2_32.WSAIoctl(
+            ctypes.c_size_t(sock.fileno()),
+            wintypes.DWORD(_SIO_TCP_INITIAL_RTO),
+            ctypes.byref(params),
+            wintypes.DWORD(ctypes.sizeof(params)),
+            None,
+            wintypes.DWORD(0),
+            ctypes.byref(bytes_returned),
+            None,
+            None,
+        )
+    except Exception:  # noqa: BLE001 - 老系统或受限环境降级靠 2.5s 超时兜底
+        pass
+
+
+def _is_port_available(port: int) -> bool:
+    """探活 `127.0.0.1:port` 此刻能否被 pywebview（WSGIServer）监听。
+
+    WSGIServer 设了 `allow_reuse_address = 1`，页面加载完关窗后常留下 TIME_WAIT
+    连接：
+      - POSIX：设 `SO_REUSEADDR` 可绕过 TIME_WAIT 且仍拒绝活跃监听，与 WSGIServer 对齐；
+      - Windows：不设 `SO_REUSEADDR` 防止抢绑；若报 WSAEADDRINUSE，再通过 `connect_ex`
+        区分活跃监听者（返回 0）与仅剩 TIME_WAIT（返回 WSAECONNREFUSED = 10061，
+        此时 WSGIServer 可安全重绑）。探测前尽量关闭 SYN 重传以免等 2 秒，同时留
+        2.5 秒兜底超时兼容不支持该 ioctl 的旧系统。
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        if sys.platform != "win32":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+            return True
+        except OSError as exc:
+            if sys.platform != "win32" or getattr(exc, "winerror", None) != _WSAEADDRINUSE:
+                return False
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as conn:
+        _disable_windows_syn_retransmissions(conn)
+        conn.settimeout(2.5)
+        return conn.connect_ex(("127.0.0.1", port)) == _WSAECONNREFUSED
+
+
+def _pick_free_port() -> int:
+    """请操作系统分配一个当下空闲且非 42001 的本地端口。"""
+    port = _PYWEBVIEW_DEFAULT_HTTP_PORT
+    for _ in range(16):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = int(probe.getsockname()[1])
+        if port != _PYWEBVIEW_DEFAULT_HTTP_PORT:
+            return port
+    return port
+
+
+def pick_http_port(app_id: str | None = None) -> int:
+    """为 `webview.start(private_mode=False, http_port=…)` 挑一个当下空闲的本地端口。
+
+    机理（pywebview 6.2.1 源码 `webview/__init__.py`）：
+    `private_mode=False` 且没传 `http_port`（或传了 0/None）时，内置 HTTP 服务
+    固定落在 `settings['DEFAULT_HTTP_PORT']`（42001）。同一台机器上开着两个开启
+    持久化的应用时，后起进程在 42001 上 bind 失败（后台服务线程静默退出），窗口
+    仍导航到 `http://127.0.0.1:42001/…`——直接加载出先起应用的页面。
+
+    策略：
+      - 给了 `app_id`（即 `single_instance` 字符串）：先按 `app_id` 确定性映射到
+        42100–48999 内的专属端口，空闲就直接用它——不同应用互不撞车，且同一应用
+        重启后 origin 不变，localStorage（如深浅主题）照样留得住。
+      - 专属端口被本机其他进程占用，或没给 `app_id`（`single_instance=False`）：
+        回退向操作系统申请一个当下空闲的端口，绝不连到别人家的服务。
+    """
+    if app_id:
+        candidate = _preferred_port_for_app(app_id)
+        if _is_port_available(candidate):
+            return candidate
+        _log.info("应用专属端口 %d 已被占用（id=%s），改用系统分配空闲端口", candidate, app_id)
+    return _pick_free_port()
 
 #: 宿主的定时路径交下来的无头信号。名字是接入契约定死的**字面量**，写在这里而
 #: 不是 import 宿主的常量：本包不依赖任何宿主的代码，只依赖那份契约上的字面约定。
@@ -266,8 +383,11 @@ def run(
 
     start_kwargs: dict = {"icon": str(icon) if icon is not None else None}
     if storage is not None:
+        http_port = pick_http_port(single_instance if single_instance is not False else None)
+        _log.info("webview 本地页面端口: %d", http_port)
         start_kwargs["private_mode"] = False
         start_kwargs["storage_path"] = str(storage)
+        start_kwargs["http_port"] = http_port
     if on_ready is None:
         webview.start(**start_kwargs)
     else:
