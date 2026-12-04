@@ -193,6 +193,7 @@ NON_HEX_TOKENS = frozenset(
         "content-max",  # 内容列宽（body 即容器的 max-width）——量值，不是颜色
         "field-label",  # 表单行的标签列宽（.field 的对齐基准）——量值，不是颜色
         "rail-width",  # 应用式版式左栏 .rail 的宽——量值，不是颜色
+        "drawer-width",  # 侧抽屉 dialog.drawer 的默认宽——量值，不是颜色（0.16.0）
         "measure",  # 应用式主区说明段的行长——量值，不是颜色（0.14.0）
         "motion-fast",  # 动效节奏：即时反馈时长——量值，不是颜色（0.14.0）
         "motion-enter",  # 动效节奏：进场时长
@@ -427,6 +428,7 @@ BASE_TOKEN_PAIRS: tuple[TokenPair, ...] = (
     TokenPair("焦点环 focus-ring（row-selected 底）", "focus-ring", "row-selected", CONTROL_MINIMUM),
     TokenPair("焦点环 focus-ring（lock-bg 底）", "focus-ring", "lock-bg", CONTROL_MINIMUM),
     TokenPair("主文字 text（row-selected 底）", "text", "row-selected", TEXT_MINIMUM),
+    TokenPair("选中条/控件 brand（row-selected 底）", "brand", "row-selected", CONTROL_MINIMUM),
     TokenPair("次要文字 text-dim（row-selected 底）", "text-dim", "row-selected", TEXT_MINIMUM),
     TokenPair("弱化文字 muted（row-selected 底）", "muted", "row-selected", DISABLED_MINIMUM),
     TokenPair("主文字 text（lock-bg 底）", "text", "lock-bg", TEXT_MINIMUM),

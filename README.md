@@ -15,7 +15,7 @@ requirements 里写一行钉版本的 wheel URL，无需任何凭据；**升级 
 两处版本号**：
 
 ```
-msui @ https://github.com/WangYiTao0/msui/releases/download/v0.15.0/msui-0.15.0-py3-none-any.whl
+msui @ https://github.com/WangYiTao0/msui/releases/download/v0.16.0/msui-0.16.0-py3-none-any.whl
 ```
 
 另外两个工具的去处按宿主平台的接入契约分工：**`pyinstaller` 也进
@@ -64,7 +64,7 @@ from msui.testing import SmokeDriver
 # 本仓钉死的 msui 版本，与 requirements 里 wheel URL 的版本号一致，升级
 # msui 时两处一起改。冒烟据此断言横幅——钉死常量证明「产物带的确实是钉的
 # 这一版」；改读 importlib.metadata 只是回显装了哪版、永远绿，证明不了钉住。
-MSUI_PINNED = "0.15.0"
+MSUI_PINNED = "0.16.0"
 
 
 class Api:
@@ -545,9 +545,9 @@ if __name__ == "__main__":
 要点：
 
 - `copy_assets` **无条件覆盖**地把 `tokens.css` + `base.css` + `tokens-light.css`
-  + `theme.js` + `runlog.js` + `zoom.js` 落进页面目录并返回该开窗的目录——开窗一律用返回值，
-  别写死 `page_dir`；`tokens-light.css`（浅色主题）、`theme.js`（深浅切换，§4）与
-  `runlog.js`（运行日志区，§3）、`zoom.js`（整页缩放与快捷键，0.15.0 起）都是可选的，页面不引用它们就不起任何作用；
+  + `theme.js` + `runlog.js` + `zoom.js` + `ui.js` 落进页面目录并返回该开窗的目录——开窗一律用返回值，
+  别写死 `page_dir`；`tokens-light.css`（浅色主题）、`theme.js`（深浅切换，§4）、
+  `runlog.js`（运行日志区，§3）、`zoom.js`（整页缩放与快捷键，0.15.0 起）与 `ui.js`（Toast / Drawer / Menu 交互助手）都是可选的，页面不引用它们就不起任何作用；
 - 这几份副本不入仓、不手改（`pages/.gitignore` 把它们排除掉）；
 - 钉版本的官方姿势就是上面的 `MSUI_PINNED` 常量 + 横幅断言：**钉死常量证明
   「产物带的确实是钉的这一版」，改读 `importlib.metadata` 只是回显装了哪版、
@@ -1816,7 +1816,7 @@ spec 对 msui **零资源配置**——样式与版本元数据由包自带的 h
 # examples/minimal/app.spec
 # -*- mode: python ; coding: utf-8 -*-
 # 最小消费者的 PyInstaller spec。关键点：对 msui 的资源与元数据**零配置**——
-# tokens.css / base.css / tokens-light.css / theme.js / runlog.js / zoom.js / dist-info 全由
+# tokens.css / base.css / tokens-light.css / theme.js / runlog.js / zoom.js / ui.js / dist-info 全由
 # msui 包自带的 pyinstaller40 hook 收齐。
 # datas 只声明自己持有的页面目录。
 import os
@@ -1833,14 +1833,14 @@ a = Analysis(
     noarchive=False,
 )
 
-# 开发机上冒烟落地过的 tokens.css / base.css / tokens-light.css / theme.js / runlog.js / zoom.js 副本
+# 开发机上冒烟落地过的 tokens.css / base.css / tokens-light.css / theme.js / runlog.js / zoom.js / ui.js 副本
 # （gitignored、但在盘上）会被 pages/ 整目录收集顺手带进产物——纯冗余：运行时
 # copy_assets 每次启动都无条件覆盖，产物里那几份副本永远不会被用到。按目的地
 # 路径剔掉；CI 的干净 checkout 本来就没有它们，此过滤不改变 CI 产物。
 def _is_landed_asset(dest: str) -> bool:
     parts = dest.replace("\\", "/").split("/")
     return parts[0] == "pages" and parts[-1] in (
-        "tokens.css", "base.css", "tokens-light.css", "theme.js", "runlog.js", "zoom.js",
+        "tokens.css", "base.css", "tokens-light.css", "theme.js", "runlog.js", "zoom.js", "ui.js",
     )
 
 a.datas = [entry for entry in a.datas if not _is_landed_asset(entry[0])]
@@ -1899,8 +1899,8 @@ null 被直接 `getComputedStyle`）时**不中断整场**——异常文本当�
 使然，不为失败开小灶）——所以探针尽量写成 null-safe（照上面 `.display`
 那段先判元素再取样式），元素缺席时报出的是 `missing` 而不是一串异常文本。
 
-msui 落进来的六份副本（三份样式 + `theme.js` + `runlog.js` + `zoom.js`）要挡在 git 外——`pages/.gitignore`
-写这六行（仓里的唯一来源是 msui 包，副本入了仓就是漂移源）：
+msui 落进来的七份副本（三份样式 + `theme.js` + `runlog.js` + `zoom.js` + `ui.js`）要挡在 git 外——`pages/.gitignore`
+写这七行（仓里的唯一来源是 msui 包，副本入了仓就是漂移源）：
 
 ```
 tokens.css
@@ -1909,6 +1909,7 @@ tokens-light.css
 theme.js
 runlog.js
 zoom.js
+ui.js
 ```
 
 ## 版本标记：产物里读得出带的是哪版 msui
@@ -2162,6 +2163,19 @@ class Api:
 生成前用 `--check` 看一遍；缺例子的节会被点名，例如
 `docs/件数.md:12: 「2. 件数怎么算」这一节没有例子`。
 
+## 从 0.15.x 升到 0.16.0
+
+0.16.0 新增**高频交互组件包**（纯原生 CSS + 零构建轻量脚本 `ui.js`，全部 opt-in，旧页面升级零差异）：
+1）**通用组件与微件**：Toast 轻提示（`.toast-stack` / `msui.toast()`）、原生 `<dialog class="drawer">` 右/左侧抽屉（`msui.openDrawer()`）、下拉操作菜单（`.menu` / `[data-menu]`）、纯 CSS 四向悬浮提示（`[data-tooltip]`）、加载骨架屏（`.skeleton`）、增强空态（`.empty.compact` / `.empty-actions`）、幽灵/危险按钮（`.ghost` / `.danger`）与快捷键徽章（`<kbd>`）；
+2）**数据密集表格增强**：紧凑密度档（`.grid.dense`）、左右冻结列（`.sticky-left` / `.sticky-right`）、勾选行（`tr.checked`）、锁定行（`tr.locked`）与批量操作条（`.bulk-bar` / `.bulk-bar.floating`）；
+3）**新 token**：`--drawer-width: 420px`，并微调深色 `--row-selected: #18202e` 确保品牌色控件对比度严格 >= 3.0:1。
+
+升级时按下面做：
+
+1. **钉版本几处一起改**：`requirements.txt` 那行 wheel URL 里的两处版本号（路径段 `v0.16.0` + 文件名 `msui-0.16.0-…`），加上冒烟里的 `MSUI_PINNED` 常量；
+2. **`pages/.gitignore` 补一行 `ui.js`**，**`.spec` 的 `_is_landed_asset` 过滤元组补上 `"ui.js"`**；
+3. **可选启用**：需要 Toast / 抽屉 / 下拉菜单交互时在页面引入 `<script src="ui.js"></script>`，仅用 CSS 类（表格密度、冻结列、骨架屏、Tooltip、按钮变体）无需引入脚本。
+
 ## 从 0.14.x 升到 0.15.0
 
 0.15.0 新增两样通用能力（全部 opt-in，既有页面不改也能零差异运行）：
@@ -2326,7 +2340,7 @@ class Api:
 ```text
 本项目界面使用 msui（共享 UI 运行时与样式，pywebview + WebView2）。约定如下：
 1. 安装：requirements 里写一行钉版本 wheel URL（升级 = 只改版本号）：
-   msui @ https://github.com/WangYiTao0/msui/releases/download/v0.15.0/msui-0.15.0-py3-none-any.whl
+   msui @ https://github.com/WangYiTao0/msui/releases/download/v0.16.0/msui-0.16.0-py3-none-any.whl
    另加一行 pyinstaller（宿主平台接入契约要求它进 requirements，CI 打包
    要用）；pytest 不进 requirements，CI 测试步内现装。
 2. 页面（HTML/CSS/JS）放本仓 pages/ 目录。启动三步：page_dir() 定位页面目录
@@ -2335,7 +2349,7 @@ class Api:
    msui.shell.run(serve_dir / "index.html", title="应用名")。开窗一律用
    copy_assets 的返回值。
 3. 页面 <head> 依次相对引用 tokens.css、base.css。copy_assets 每次启动无条件
-   覆盖落下这两份外加可选的 tokens-light.css、theme.js、runlog.js、zoom.js，六份都不入仓、不手改
+   覆盖落下这两份外加可选的 tokens-light.css、theme.js、runlog.js、zoom.js、ui.js，七份都不入仓、不手改
    （pages/.gitignore 排除它们）。run() 默认 text_select=True（页面文字可选中
    复制），按钮 / 分段 / 开关 / 标签由 base.css 声明不可选——不要自己写
    user-select。

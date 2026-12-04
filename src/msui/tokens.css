@@ -98,10 +98,10 @@
 
   /* ---- 表格行态 / 焦点环 / 浮层阴影 / 改动闪烁（0.15.0 起） ----
    * 表格选中行（--row-selected，与既有下游命名对齐）与锁定行（--lock-bg）用实色
-   * （冻结列贴在上面不透底；深色 --row-selected 上不直接画 --brand 控件）；
+   * （冻结列贴在上面不透底；深色 --row-selected #18202e 与 --brand 对比度 >= 3.0:1，已入控件档）；
    * --focus-ring 用于键盘聚焦轮廓；--shadow-pop 与 --flash（仅限瞬态脉冲高亮）
    * 是半透明叠加层，已登记进 testing.NON_HEX_TOKENS。 */
-  --row-selected: #1d2635;
+  --row-selected: #18202e;
   --lock-bg: #222228;
   --focus-ring: #60a5fa;
   --shadow-pop: rgba(0, 0, 0, 0.5);
@@ -157,6 +157,10 @@
    * 尾部按钮」的 .field 时，这个宽度会让尾部按钮折到下一行（.field 自己的折行
    * 行为，不溢出）；要一行排开、或左栏内容更宽/更窄的页面覆写这一个变量。 */
   --rail-width: 300px;
+
+  /* ---- 侧抽屉宽度（非色值 token，已登记白名单；0.16.0 起） ----
+   * dialog.drawer 默认宽 420px（窄窗自动退到视口宽减边距），业务按需覆写这一个变量。 */
+  --drawer-width: 420px;
 
   /* ---- 说明段行长（非色值 token，已登记白名单） ----
    * 应用式主区里 p 的 max-width（base.css）。72ch 在 13px 下约 40 个汉字。 */

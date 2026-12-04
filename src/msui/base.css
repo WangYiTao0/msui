@@ -892,6 +892,322 @@ body.app .pane {
    某一段要放开时写一个类（.wide { max-width: none }）就压得过。 */
 :where(body.app .pane) :where(p:not(.notice)) { max-width: var(--measure); }
 
+/* ======== 高频交互组件包（0.16.0 起） ========
+   按钮变体（ghost / danger）、快捷键徽章 <kbd>、纯 CSS 悬浮提示 [data-tooltip]、
+   Toast 轻提示、侧抽屉 dialog.drawer、下拉操作菜单 .menu、数据密集表格增强
+   （.grid.dense / 冻结列 .sticky-left & .sticky-right / 勾选行 tr.checked /
+   锁定行 tr.locked）、批量操作条 .bulk-bar、骨架屏 .skeleton 与增强空态。
+   全是新类名或显式修饰，旧页面升级一个像素不变；色彩只走 var(--token)。 */
+
+/* ---- 幽灵按钮 & 危险按钮 ---- */
+button.ghost, .btn.ghost {
+  border-color: transparent; background: transparent; color: var(--text-dim);
+}
+button.ghost:hover, .btn.ghost:hover {
+  border-color: transparent; background: var(--wash); color: var(--text);
+}
+button.ghost:disabled:hover, .btn.ghost:disabled:hover {
+  border-color: transparent; background: transparent; color: var(--text-dim);
+}
+button.danger, .btn.danger {
+  border-color: var(--error-strip-border); background: var(--error-bg);
+  color: var(--error); font-weight: 600;
+}
+button.danger:hover, .btn.danger:hover {
+  border-color: var(--error-strip-border); background: var(--error-wash); color: var(--error);
+}
+button.danger:disabled:hover, .btn.danger:disabled:hover {
+  border-color: var(--error-strip-border); background: var(--error-bg); color: var(--error);
+}
+
+/* ---- 键盘快捷键徽章 <kbd> ---- */
+kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; padding: 1px 5px;
+  font-family: var(--font-mono); font-size: 11px; line-height: 1.4;
+  color: var(--text-dim); background: var(--win);
+  border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px;
+  white-space: nowrap;
+}
+
+/* ---- 纯 CSS 悬浮提示 [data-tooltip] ----
+   任意元素挂 data-tooltip="说明文案"，可选 data-tooltip-pos="top|bottom|left|right"（默认 top）。
+   同时支持鼠标悬停与键盘聚焦显示；长文案自动换行且限宽，避免撑出视口。
+   注意：依赖 ::after，不适用于复用 ::after 的 .switch，也不宜挂在 overflow:hidden 紧边元素上。 */
+[data-tooltip] { position: relative; }
+[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute; left: 50%; bottom: calc(100% + 6px);
+  transform: translateX(-50%) translateY(2px);
+  width: max-content; max-width: min(260px, 80vw);
+  padding: 4px 8px; border-radius: 6px;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--border-hover);
+  box-shadow: 0 6px 18px var(--shadow-pop);
+  font-size: 12px; font-weight: 400; line-height: 1.4;
+  white-space: normal; text-align: center;
+  pointer-events: none; opacity: 0; z-index: 60;
+  transition: opacity var(--motion-fast) ease-out, transform var(--motion-fast) ease-out;
+}
+[data-tooltip]:hover::after,
+[data-tooltip]:focus-visible::after {
+  opacity: 1; transform: translateX(-50%) translateY(0);
+}
+[data-tooltip][data-tooltip-pos="bottom"]::after {
+  top: calc(100% + 6px); bottom: auto;
+  transform: translateX(-50%) translateY(-2px);
+}
+[data-tooltip][data-tooltip-pos="bottom"]:hover::after,
+[data-tooltip][data-tooltip-pos="bottom"]:focus-visible::after {
+  transform: translateX(-50%) translateY(0);
+}
+[data-tooltip][data-tooltip-pos="left"]::after {
+  top: 50%; right: calc(100% + 6px); left: auto; bottom: auto;
+  transform: translateY(-50%) translateX(2px);
+}
+[data-tooltip][data-tooltip-pos="left"]:hover::after,
+[data-tooltip][data-tooltip-pos="left"]:focus-visible::after {
+  transform: translateY(-50%) translateX(0);
+}
+[data-tooltip][data-tooltip-pos="right"]::after {
+  top: 50%; left: calc(100% + 6px); bottom: auto;
+  transform: translateY(-50%) translateX(-2px);
+}
+[data-tooltip][data-tooltip-pos="right"]:hover::after,
+[data-tooltip][data-tooltip-pos="right"]:focus-visible::after {
+  transform: translateY(-50%) translateX(0);
+}
+
+/* ---- Toast 轻提示 .toast-stack / .toast ----
+   由 ui.js 的 msui.toast() 创建或静态放置；右上角非阻塞堆叠，不遮挡底部状态栏与悬浮批量条。 */
+.toast-stack {
+  position: fixed; top: var(--space-5); right: var(--space-5); z-index: 80;
+  display: flex; flex-direction: column; gap: var(--space-2);
+  width: min(360px, calc(100vw - var(--space-6)));
+  pointer-events: none;
+}
+body.app .toast-stack { top: 64px; }
+.toast {
+  pointer-events: auto;
+  display: flex; align-items: flex-start; gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 10px 28px var(--shadow-pop);
+  animation: msui-card-in var(--motion-enter) var(--ease-enter) both;
+}
+.toast-dot {
+  flex: none; width: 8px; height: 8px; margin-top: 5px;
+  border-radius: 999px; background: var(--muted);
+}
+.toast.ok .toast-dot { background: var(--ok); }
+.toast.warn .toast-dot { background: var(--warn); }
+.toast.info .toast-dot { background: var(--info); }
+.toast.error { border-color: var(--error-strip-border); }
+.toast.error .toast-dot { background: var(--error); }
+.toast-content { flex: 1; min-width: 0; }
+.toast-title { font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--text); }
+.toast.error .toast-title { color: var(--error); }
+.toast-desc {
+  margin-top: 2px; font-size: 12px; line-height: 1.5;
+  color: var(--text-dim); overflow-wrap: anywhere;
+}
+.toast-act { flex: none; padding: 3px 10px; font-size: 12px; align-self: center; }
+.toast-close { flex: none; }
+
+/* ---- 侧抽屉 dialog.drawer ----
+   复用原生 <dialog> + showModal()（不阻塞消息循环、自带 Esc 与遮罩）。
+   遵循 dialog 纪律：dialog.drawer 本体不写 display，内部由 .drawer-shell 承担三段 flex 布局。 */
+dialog.drawer {
+  margin: 0 0 0 auto;
+  width: min(var(--drawer-width), calc(100vw - var(--space-6)));
+  max-width: none; height: 100%; max-height: 100%;
+  padding: 0; overflow: hidden;
+  border-radius: 12px 0 0 12px; border-right: 0;
+  box-shadow: -8px 0 32px var(--shadow-pop);
+}
+dialog.drawer[open] {
+  animation: msui-drawer-in var(--motion-enter) var(--ease-enter) both;
+}
+dialog.drawer.left {
+  margin: 0 auto 0 0;
+  border-radius: 0 12px 12px 0; border-left: 0; border-right: 1px solid var(--border);
+  box-shadow: 8px 0 32px var(--shadow-pop);
+}
+dialog.drawer.left[open] {
+  animation: msui-drawer-in-left var(--motion-enter) var(--ease-enter) both;
+}
+dialog.drawer > * + * { margin-top: 0; }
+.drawer-shell {
+  display: flex; flex-direction: column; height: 100%;
+}
+.drawer-head {
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-4); border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.drawer-head .drawer-titles { flex: 1; min-width: 0; }
+.drawer-head .drawer-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.drawer-content {
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  padding: var(--space-4);
+}
+.drawer-content > * + * { margin-top: var(--space-4); }
+.drawer-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border);
+  flex: none;
+}
+@keyframes msui-drawer-in {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes msui-drawer-in-left {
+  from { opacity: 0; transform: translateX(-18px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---- 下拉操作菜单 .menu ----
+   面板靠 hidden 收放，本体不写 display，垂直间距走子项间隔。 */
+.menu { position: relative; display: inline-flex; }
+[data-menu-trigger][aria-expanded="true"] {
+  background: var(--wash); color: var(--text); border-color: var(--border-hover);
+}
+.menu-panel {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 50;
+  min-width: 192px; padding: 4px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 9px;
+  box-shadow: 0 10px 28px var(--shadow-pop);
+  animation: msui-card-in var(--motion-fast) var(--ease-enter) both;
+}
+.menu-panel.align-right { left: auto; right: 0; }
+.menu-panel > * + * { margin-top: 2px; }
+.menu-label {
+  padding: 5px 10px 3px; font-size: 11px; font-weight: 600;
+  letter-spacing: .06em; color: var(--muted);
+}
+.menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+.menu-item {
+  width: 100%; border: 0; border-radius: 6px; background: transparent;
+  padding: 6px 10px; font-size: 12px; text-align: left; color: var(--text-dim);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  transform: none;
+}
+.menu-item:hover { background: var(--wash); color: var(--text); }
+.menu-item:focus-visible {
+  background: var(--wash); color: var(--text);
+  outline: 2px solid var(--info); outline-offset: -2px;
+}
+.menu-item:active { transform: none; }
+.menu-item.danger { color: var(--error); }
+.menu-item.danger:hover { background: var(--error-bg); color: var(--error); }
+.menu-item.danger:focus-visible {
+  background: var(--error-bg); color: var(--error);
+  outline: 2px solid var(--error); outline-offset: -2px;
+}
+.menu-item[aria-disabled="true"] { cursor: default; opacity: .5; }
+.menu-item[aria-disabled="true"]:hover { background: transparent; color: var(--text-dim); }
+.menu-item:disabled:hover { background: transparent; color: var(--text-dim); }
+.menu-item.danger:disabled:hover,
+.menu-item.danger[aria-disabled="true"]:hover { background: transparent; color: var(--error); }
+
+/* ---- 数据密集表格增强（紧凑密度 / 冻结列 / 勾选行 / 锁定行） ---- */
+.grid.dense th { padding: 5px 8px; }
+.grid.dense td { padding: 4px 8px; line-height: 1.4; }
+.grid.dense td button.ghost, .grid.dense td .btn.ghost { padding: 2px 8px; }
+.grid th.sticky-left, .grid td.sticky-left {
+  position: sticky; left: 0; background: var(--card);
+  box-shadow: 4px 0 10px -4px var(--shadow-pop);
+  border-right: 1px solid var(--border);
+}
+.grid th.sticky-left { z-index: 3; }
+.grid td.sticky-left { z-index: 2; }
+.grid th.sticky-right, .grid td.sticky-right {
+  position: sticky; right: 0; background: var(--card);
+  box-shadow: -4px 0 10px -4px var(--shadow-pop);
+  border-left: 1px solid var(--border);
+}
+.grid th.sticky-right { z-index: 3; }
+.grid td.sticky-right { z-index: 2; }
+.grid tbody tr:hover td.sticky-left,
+.grid tbody tr:hover td.sticky-right { background: var(--card-hover); }
+.grid tbody tr.sel td.sticky-left {
+  background: var(--card-hover);
+  box-shadow: inset 3px 0 0 var(--brand), 4px 0 10px -4px var(--shadow-pop);
+}
+.grid tbody tr.sel td.sticky-right { background: var(--card-hover); }
+.grid tbody tr.locked { background: var(--lock-bg); }
+.grid tbody tr.locked td.sticky-left,
+.grid tbody tr.locked td.sticky-right { background: var(--lock-bg); }
+.grid tbody tr.checked { background: var(--row-selected); box-shadow: inset 3px 0 0 var(--brand); }
+.grid tbody tr.checked td.sticky-left {
+  background: var(--row-selected);
+  box-shadow: inset 3px 0 0 var(--brand), 4px 0 10px -4px var(--shadow-pop);
+}
+.grid tbody tr.checked td.sticky-right { background: var(--row-selected); }
+.grid tbody tr.checked.locked {
+  background: var(--row-selected); box-shadow: inset 3px 0 0 var(--brand);
+}
+.grid tbody tr.checked.locked td.sticky-left {
+  background: var(--row-selected);
+  box-shadow: inset 3px 0 0 var(--brand), 4px 0 10px -4px var(--shadow-pop);
+}
+.grid tbody tr.checked.locked td.sticky-right { background: var(--row-selected); }
+
+/* ---- 批量操作条 .bulk-bar ----
+   勾选多行后显现，靠 hidden 收放，本体不写 display。内联态克制无阴影，仅 .floating 浮起时加投影。 */
+.bulk-bar {
+  padding: var(--space-2) var(--space-3);
+  background: var(--win); border: 1px solid var(--border); border-radius: 10px;
+  animation: msui-card-in var(--motion-fast) var(--ease-enter) both;
+}
+.bulk-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+}
+.bulk-row > * + * { margin-top: 0; }
+.bulk-bar.floating {
+  position: fixed; left: 50%; bottom: var(--space-5); z-index: 70;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - var(--space-6)));
+  background: var(--card); border-color: var(--brand-tint-border);
+  box-shadow: 0 8px 24px var(--shadow-pop);
+}
+body.app .bulk-bar.floating { bottom: calc(var(--space-5) + 28px); }
+.bulk-count {
+  font-size: 12px; font-weight: 600; color: var(--text);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.bulk-count b {
+  display: inline-block; padding: 0 6px; margin-inline: 2px; border-radius: 999px;
+  background: var(--brand); color: var(--on-brand); font-weight: 600;
+}
+
+/* ---- 加载骨架屏 .skeleton ---- */
+.skeleton {
+  display: block; border-radius: 6px;
+  background: linear-gradient(90deg, var(--track) 25%, var(--card-hover) 50%, var(--track) 75%);
+  background-size: 200% 100%;
+  animation: msui-shimmer var(--motion-loop) ease-in-out infinite;
+}
+.skeleton-line { height: 12px; width: 100%; }
+.skeleton-line.mid { width: 70%; }
+.skeleton-line.short { width: 42%; }
+.skeleton-title { height: 20px; width: 46%; }
+.skeleton-block { height: 72px; width: 100%; border-radius: 8px; }
+.skeleton-circle { width: 32px; height: 32px; border-radius: 999px; flex: none; }
+@keyframes msui-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* ---- 增强空态：紧凑档与引导操作行（兼容旧 .empty） ---- */
+.empty.compact { padding: var(--space-5) var(--space-4); }
+.empty.compact .title { color: var(--text); font-weight: 600; }
+.empty .empty-actions {
+  margin-top: var(--space-4);
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2);
+}
+
 /* ---- 窄窗（< 900px）：左栏退到上面 ----
    定宽左栏在窄窗里会把主区挤到只剩一条，改成上下排：.cols 竖排，左栏的右边线
    换成下边线、最高 40vh 自己滚（不然参数一多就把主区挤没了）。
@@ -904,6 +1220,21 @@ body.app .pane {
     border-right: 0; border-bottom: 1px solid var(--border);
   }
   .kpis { grid-template-columns: 1fr 1fr; }
+  body.app .toast-stack { top: auto; right: var(--space-4); bottom: calc(var(--space-4) + 32px); }
+}
+
+@media (max-width: 640px) {
+  [data-tooltip][data-tooltip-pos="left"]::after,
+  [data-tooltip][data-tooltip-pos="right"]::after {
+    top: auto; right: auto; left: 50%; bottom: calc(100% + 6px);
+    transform: translateX(-50%) translateY(2px);
+  }
+  [data-tooltip][data-tooltip-pos="left"]:hover::after,
+  [data-tooltip][data-tooltip-pos="left"]:focus-visible::after,
+  [data-tooltip][data-tooltip-pos="right"]:hover::after,
+  [data-tooltip][data-tooltip-pos="right"]:focus-visible::after {
+    transform: translateX(-50%) translateY(0);
+  }
 }
 
 /* ---- 动效可关：系统偏好「减少动态效果」时全体静止 ---- */
