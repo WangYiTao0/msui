@@ -12,11 +12,14 @@
 """
 from __future__ import annotations
 
+import ctypes
+import errno
 import os
 import subprocess
 import sys
 import tempfile
 import textwrap
+import types
 from pathlib import Path
 
 import pytest
@@ -276,3 +279,104 @@ def test_raise_existing_window_degrades_on_exceptions():
     )
 
     assert ok is False
+
+
+@posix_only
+@pytest.mark.parametrize("err_no", [errno.EOPNOTSUPP, errno.ENOLCK, errno.EIO])
+def test_acquire_posix_re_raises_real_os_errors_so_acquire_allows_launch(
+    tmp_path, monkeypatch, err_no: int
+):
+    """非锁竞争的 flock OSError（如文件系统不支持 flock / 锁表满）必须上抛，
+    由 acquire() 按「失败放行」纪律允许开窗，绝不能被误判为「已有实例」。"""
+    import fcntl
+
+    lock_file = tmp_path / "broken.lock"
+
+    def fail_flock(_fd, _op):
+        raise OSError(err_no, "simulated flock failure")
+
+    monkeypatch.setattr(fcntl, "flock", fail_flock)
+
+    with pytest.raises(OSError) as excinfo:
+        single_instance._acquire_posix(lock_file)
+    assert excinfo.value.errno == err_no
+
+    assert single_instance.acquire(
+        "broken-app",
+        acquire_lock=lambda _aid: single_instance._acquire_posix(lock_file),
+    ) is True
+
+
+@posix_only
+def test_acquire_posix_returns_none_on_blocking_io_error(tmp_path, monkeypatch):
+    """锁竞争（BlockingIOError / EAGAIN）仍就地返回 None，acquire() 返回 False。"""
+    import fcntl
+
+    lock_file = tmp_path / "busy.lock"
+
+    def busy_flock(_fd, _op):
+        raise BlockingIOError(errno.EAGAIN, "Resource temporarily unavailable")
+
+    monkeypatch.setattr(fcntl, "flock", busy_flock)
+
+    assert single_instance._acquire_posix(lock_file) is None
+    assert single_instance.acquire(
+        "busy-app",
+        acquire_lock=lambda _aid: single_instance._acquire_posix(lock_file),
+    ) is False
+
+
+@pytest.mark.parametrize(("iconic", "expect_restore"), [(1, True), (0, False)])
+def test_set_foreground_only_restores_when_window_is_minimized(
+    monkeypatch, iconic: int, expect_restore: bool
+):
+    """仅最小化（IsIconic 为真）时才调 ShowWindow(SW_RESTORE)，避免把最大化窗口还原缩小。"""
+    calls: list[tuple[str, tuple]] = []
+
+    class _Fn:
+        def __init__(self, name: str, ret: int) -> None:
+            self.name = name
+            self.ret = ret
+            self.argtypes = None
+            self.restype = None
+
+        def __call__(self, *args):
+            calls.append((self.name, args))
+            return self.ret
+
+    fake_user32 = types.SimpleNamespace(
+        IsIconic=_Fn("IsIconic", iconic),
+        ShowWindow=_Fn("ShowWindow", 1),
+        SetForegroundWindow=_Fn("SetForegroundWindow", 1),
+    )
+    fake_wintypes = types.ModuleType("ctypes.wintypes")
+    fake_wintypes.HWND = ctypes.c_void_p
+    fake_wintypes.BOOL = ctypes.c_int
+
+    monkeypatch.setitem(sys.modules, "ctypes.wintypes", fake_wintypes)
+    monkeypatch.setattr(ctypes, "wintypes", fake_wintypes, raising=False)
+    monkeypatch.setattr(
+        ctypes,
+        "WinDLL",
+        lambda name, use_last_error=False: fake_user32 if name == "user32" and use_last_error else None,
+        raising=False,
+    )
+
+    assert single_instance._set_foreground(4242) is True
+    assert fake_user32.IsIconic.argtypes == [fake_wintypes.HWND]
+    assert fake_user32.IsIconic.restype == fake_wintypes.BOOL
+    assert fake_user32.ShowWindow.argtypes == [fake_wintypes.HWND, ctypes.c_int]
+    assert fake_user32.ShowWindow.restype == fake_wintypes.BOOL
+    assert fake_user32.SetForegroundWindow.argtypes == [fake_wintypes.HWND]
+    assert fake_user32.SetForegroundWindow.restype == fake_wintypes.BOOL
+    if expect_restore:
+        assert calls == [
+            ("IsIconic", (4242,)),
+            ("ShowWindow", (4242, single_instance.SW_RESTORE)),
+            ("SetForegroundWindow", (4242,)),
+        ]
+    else:
+        assert calls == [
+            ("IsIconic", (4242,)),
+            ("SetForegroundWindow", (4242,)),
+        ]

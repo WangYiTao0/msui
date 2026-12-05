@@ -6,12 +6,17 @@
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import json
 import logging
+import shutil
+import subprocess
 import threading
+from pathlib import Path
 
 import pytest
 
+from msui.resources import RUNLOG_JS_NAME, asset_path
 from msui.runlog import RunLog, RunLogHandler, read_log_file
 
 
@@ -354,3 +359,283 @@ def test_reading_a_file_saved_with_crlf_line_ends(tmp_path):
     assert read_log_file(path) == [
         {"date": "2026-11-18", "time": "09:00:00", "level": "info", "run": "", "text": "好的"},
     ]
+
+
+# ---------------------------------------------------------------------------
+# 体检修复回归：慢盘并发不阻塞 since()、写盘告警说人话、runlog.js Node VM 行为
+# ---------------------------------------------------------------------------
+
+
+def test_slow_disk_with_concurrent_writers_never_blocks_since(tmp_path, monkeypatch):
+    """慢盘写一条时，另一线程并发写日志与前端轮询 since() 都不应被文件锁挡住，且落盘顺序与 seq 一致。"""
+    log = RunLog(log_dir=tmp_path, clock=lambda: dt.datetime(2026, 11, 18, 9, 0, 0))
+    entered_first_write = threading.Event()
+    release_first_write = threading.Event()
+    real_append_file = log._append_file
+
+    def slow_append_file(now, level, run_name, text):
+        if text == "慢写-1":
+            entered_first_write.set()
+            assert release_first_write.wait(timeout=5), "等待释放超时"
+        return real_append_file(now, level, run_name, text)
+
+    monkeypatch.setattr(log, "_append_file", slow_append_file)
+
+    t1 = threading.Thread(target=log.info, args=("慢写-1",))
+    t1.start()
+    assert entered_first_write.wait(timeout=5)
+
+    # 线程 1 正卡在慢盘里；此时启动线程 2 并发写，它会在内存入队后等待文件锁，绝不持内存锁阻塞 since()
+    t2 = threading.Thread(target=log.info, args=("并发-2",))
+    t2.start()
+
+    # 轮询等待线程 2 至少把 "并发-2" 写进内存；如果线程 2 像旧实现那样持 _lock 等 _file_lock，这里必然死锁超时
+    got_lines: list[str] = []
+    since_done = threading.Event()
+
+    def poll_since() -> None:
+        while not since_done.is_set():
+            texts = [line["text"] for line in log.since(0)["lines"]]
+            if "并发-2" in texts:
+                got_lines.extend(texts)
+                since_done.set()
+                return
+
+    reader = threading.Thread(target=poll_since)
+    reader.start()
+    try:
+        assert since_done.wait(timeout=2.0), "慢盘期间 since() 被并发写线程阻塞"
+        assert got_lines == ["慢写-1", "并发-2"]
+    finally:
+        release_first_write.set()
+        t1.join(timeout=5)
+        t2.join(timeout=5)
+        since_done.set()
+        reader.join(timeout=5)
+
+    in_file = [entry["text"] for entry in read_log_file(tmp_path / "2026-11-18.log")]
+    assert in_file == ["慢写-1", "并发-2"]
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected_reason"),
+    [
+        (PermissionError(errno.EACCES, "Permission denied", "/secret/path"), "没有写入权限"),
+        (FileNotFoundError(errno.ENOENT, "No such file", "/secret/path"), "目录不存在或已被移除"),
+        (IsADirectoryError(errno.EISDIR, "Is a directory", "/secret/path"), "日志路径不是可用目录"),
+        (OSError(errno.ENOSPC, "No space left on device"), "磁盘空间不足"),
+        (OSError(errno.EROFS, "Read-only file system"), "所在位置只读"),
+    ],
+)
+def test_unwritable_log_warning_uses_plain_chinese_without_raw_error_or_path(
+    tmp_path, monkeypatch, exc: OSError, expected_reason: str
+):
+    log = RunLog(log_dir=tmp_path / "internal_secret_dir", clock=FakeClock())
+    monkeypatch.setattr(log, "_append_file", lambda *_a: exc)
+
+    log.info("触发写盘")
+
+    warn_lines = [line["text"] for line in log.since(0)["lines"] if line["level"] == "warn"]
+    assert len(warn_lines) == 1
+    msg = warn_lines[0]
+    assert msg.startswith("日志文件写不进：")
+    assert expected_reason in msg
+    assert "界面仍正常显示" in msg
+    assert "internal_secret_dir" not in msg
+    assert "Errno" not in msg
+    assert "Permission denied" not in msg
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="需要 node 运行 runlog.js 行为测试")
+def test_runlog_js_behavior_reinit_guard_and_runs_pruning_via_node():
+    """Node VM 真跑 runlog.js：覆盖重复加载防重绑、信封解包、自动展开与 runs 映射裁剪。"""
+    js_path = Path(asset_path(RUNLOG_JS_NAME))
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const code = fs.readFileSync(process.argv[1], "utf8");
+
+function makeNode(tag, attrs = {}) {
+  const listeners = {};
+  const node = {
+    tagName: tag.toUpperCase(),
+    attrs: { ...attrs },
+    children: [],
+    parent: null,
+    className: attrs.class || "",
+    hidden: false,
+    scrollTop: 0,
+    clientHeight: 100,
+    scrollHeight: 100,
+    _text: "",
+    get textContent() { return this._text; },
+    set textContent(v) {
+      this._text = String(v);
+      if (this._text === "") this.children = [];
+    },
+    classList: {
+      _set: new Set((attrs.class || "").split(/\s+/).filter(Boolean)),
+      toggle(c, on) {
+        if (on) this._set.add(c); else this._set.delete(c);
+        node.className = Array.from(this._set).join(" ");
+      },
+      contains(c) { return this._set.has(c); },
+    },
+    getAttribute(k) { return this.attrs[k] ?? null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+    dispatch(t, ev = {}) { (listeners[t] || []).forEach((fn) => fn(ev)); },
+    appendChild(child) { child.parent = this; this.children.push(child); return child; },
+    remove() {
+      if (this.parent) {
+        const idx = this.parent.children.indexOf(this);
+        if (idx >= 0) this.parent.children.splice(idx, 1);
+        this.parent = null;
+      }
+    },
+    get firstChild() { return this.children[0] || null; },
+    querySelector(sel) {
+      const cls = sel.startsWith(".") ? sel.slice(1) : null;
+      const walk = (n) => {
+        for (const c of n.children) {
+          if (cls && (c.className || "").split(/\s+/).includes(cls)) return c;
+          const found = walk(c);
+          if (found) return found;
+        }
+        return null;
+      };
+      return walk(this);
+    },
+  };
+  return node;
+}
+
+const list = makeNode("div", { class: "runlog-list" });
+const count = makeNode("span");
+const toggle = makeNode("button");
+const clearBtn = makeNode("button");
+const section = makeNode("section", { "data-runlog": "get_log" });
+section.querySelector = (sel) => ({
+  "[data-runlog-list]": list,
+  "[data-runlog-count]": count,
+  "[data-runlog-toggle]": toggle,
+  "[data-runlog-clear]": clearBtn,
+}[sel] || null);
+
+const intervals = [];
+const replies = [
+  // 首轮（历史）：带一条 error 也不应把折叠状态展开
+  { busy: false, data: {
+    runs: [{ id: 1, name: "历史", start: "09:00:00", status: "ok", result: "完成" }],
+    lines: [{ seq: 2, time: "09:00:01", level: "error", text: "旧错", run: 1 }],
+    last: 2,
+  }},
+  // 第二轮：busy 信封应被跳过
+  { busy: true },
+  // 第三轮（新到）：warn 触发自动展开（不写回 localStorage）
+  {
+    runs: [{ id: 3, name: "本次", start: "09:01:00", status: "running", result: "" }],
+    lines: [{ seq: 4, time: "09:01:01", level: "warn", text: "新告警", run: 3 }],
+    last: 4,
+  },
+  // 第四轮：清空后运行中任务的新行仍能重建组头
+  {
+    runs: [],
+    lines: [{ seq: 5, time: "09:01:02", level: "info", text: "清后新行", run: 3 }],
+    last: 5,
+  },
+];
+
+let replyIdx = 0;
+const storage = { "runlog-collapsed": "1" };
+
+const ctx = {
+  window: {},
+  Promise,
+  localStorage: {
+    getItem: (k) => (k in storage ? storage[k] : null),
+    setItem: (k, v) => { storage[k] = String(v); },
+  },
+  setInterval(fn, ms) { intervals.push({ fn, ms }); return intervals.length; },
+  document: {
+    readyState: "complete",
+    createElement: (tag) => makeNode(tag),
+    querySelectorAll: (sel) => (sel === "[data-runlog]" ? [section] : []),
+    addEventListener() {},
+  },
+};
+ctx.window = ctx;
+ctx.pywebview = { api: { get_log: () => replies[replyIdx++] || { lines: [], runs: [], last: 5 } } };
+
+async function flush() {
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+}
+
+(async () => {
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  // 重复加载 runlog.js：不应建第二个 setInterval 或重复绑事件
+  vm.runInContext(code, ctx);
+  if (intervals.length !== 1) {
+    throw new Error("重复加载 runlog.js 建了多个定时器：" + intervals.length);
+  }
+  await flush();
+  if (!list.hidden) throw new Error("首轮历史告警不应自动展开");
+  if (count.textContent !== "1 行") throw new Error("首轮行数不对：" + count.textContent);
+
+  // 第二轮 busy：跳过
+  intervals[0].fn();
+  await flush();
+  if (!list.hidden) throw new Error("busy 轮不应改变折叠态");
+
+  // 第三轮新告警：自动展开但不写回 localStorage
+  intervals[0].fn();
+  await flush();
+  if (list.hidden) throw new Error("新到告警应自动展开");
+  if (storage["runlog-collapsed"] !== "1") throw new Error("自动展开不应改写 localStorage");
+
+  // 组头回车在输入法组合态下应忽略
+  const groupNode = list.children[1];
+  const head = groupNode.children[0];
+  const wasOpen = groupNode.className.includes("open");
+  head.dispatch("keydown", { key: "Enter", isComposing: true, keyCode: 229, preventDefault() {} });
+  if (groupNode.className.includes("open") !== wasOpen) {
+    throw new Error("IME isComposing 回车不应翻开合状态");
+  }
+
+  // 清空显示后，正在运行的 id=3 仍保留元信息，后续行应能重建组头；已结束的 id=1 不再占用 runs
+  clearBtn.dispatch("click");
+  if (list.children.length !== 0 || count.textContent !== "") {
+    throw new Error("清空显示后列表未清零");
+  }
+  intervals[0].fn();
+  await flush();
+  if (list.children.length !== 1 || list.children[0].getAttribute("data-run") !== "3") {
+    throw new Error("清空后运行中任务的新行未重建组头");
+  }
+
+  // 验证超 MAX_LINES 裁剪时会连同删除已结束的旧组与 runs 映射
+  const bigLines = [];
+  const bigRuns = [];
+  for (let r = 100; r < 105; r++) {
+    bigRuns.push({ id: r, name: "旧批-" + r, start: "09:02:00", status: "ok", result: "好" });
+    bigLines.push({ seq: r * 1000, time: "09:02:01", level: "info", text: "旧行-" + r, run: r });
+  }
+  for (let k = 0; k < 2005; k++) {
+    bigLines.push({ seq: 200000 + k, time: "09:03:00", level: "info", text: "新行-" + k, run: null });
+  }
+  replies.push({ runs: bigRuns, lines: bigLines, last: 300000 });
+  intervals[0].fn();
+  await flush();
+  if (!count.textContent.includes("显示最近 2000 行")) {
+    throw new Error("超上限裁剪计数不对：" + count.textContent);
+  }
+  const hasOldGroup = list.children.some((n) => n.getAttribute("data-run") === "100");
+  if (hasOldGroup) throw new Error("被裁空的旧运行组未从 DOM 移除");
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+"""
+    res = subprocess.run(["node", "-e", script, str(js_path)], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr or res.stdout

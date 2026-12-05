@@ -330,12 +330,18 @@ def run(
     函数（刻意的——mutex 与 flock 都随进程消亡自动释放，不写清理代码）。测试
     里连开两扇窗要给不同 id，或者干脆传 `False`。
     """
-    if single_instance is not False and not single_instance.strip():
-        # 校验放在最前面：晚一步就会先把 storage 推倒重建，然后才炸。
-        raise ValueError(
-            "single_instance 不能是空串或纯空白：空 id 会让不同小程序共用同一把锁。"
-            " 传本小程序的 id（miniprog.toml 的 id），或显式传 False 放弃单例。"
-        )
+    if single_instance is not False:
+        if not isinstance(single_instance, str):
+            raise TypeError(
+                "single_instance 必须是应用 id 字符串（miniprog.toml 的 id），"
+                f"或显式传 False 放弃单例；收到 {type(single_instance).__name__}"
+            )
+        if not single_instance.strip():
+            # 校验放在最前面：晚一步就会先把 storage 推倒重建，然后才炸。
+            raise ValueError(
+                "single_instance 不能是空串或纯空白：空 id 会让不同小程序共用同一把锁。"
+                " 传本小程序的 id（miniprog.toml 的 id），或显式传 False 放弃单例。"
+            )
     _refuse_when_headless()
     # 守卫判在最前面：晚于 purge 的话，第二实例会把**第一实例正开着的窗**的
     # webview 缓存整个推倒重建（有测试钉着顺序）。

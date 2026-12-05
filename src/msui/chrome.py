@@ -85,16 +85,34 @@ def caption_color() -> str:
 def _dwm_set_window_attribute(hwnd: int, attribute: int, value: int) -> int:
     """真家伙：ctypes 直调 dwmapi。只会在 Windows 分支里被走到。
 
+    用独立 WinDLL 实例并显式声明 argtypes / restype，避免污染全局 ctypes.windll。
     值统一按 4 字节 DWORD 递（BOOL 与 COLORREF 在这两个属性下都是 4 字节）。
     """
     import ctypes
+    from ctypes import wintypes
 
+    dwmapi = ctypes.WinDLL("dwmapi")
+    dwmapi.DwmSetWindowAttribute.argtypes = [
+        wintypes.HWND,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    ]
+    dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
     data = ctypes.c_uint32(value)
     return int(
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(
-            ctypes.c_void_p(hwnd), attribute, ctypes.byref(data), ctypes.sizeof(data)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, attribute, ctypes.byref(data), ctypes.sizeof(data)
         )
     )
+
+
+def _extract_hwnd(handle: object) -> int:
+    """从 pywebview WinForms IntPtr 取句柄：优先 ToInt64() 防 64 位溢出，回退 ToInt32()。"""
+    to_int64 = getattr(handle, "ToInt64", None)
+    if callable(to_int64):
+        return int(to_int64())
+    return int(handle.ToInt32())  # type: ignore[attr-defined]
 
 
 def apply_dark_chrome(
@@ -132,7 +150,7 @@ def apply_dark_chrome(
 
     setter = set_attribute if set_attribute is not None else _dwm_set_window_attribute
     try:
-        hwnd = int(window.native.Handle.ToInt32())  # type: ignore[attr-defined]
+        hwnd = _extract_hwnd(window.native.Handle)  # type: ignore[attr-defined]
         resolved_build = build if build is not None else sys.getwindowsversion().build
         if resolved_build >= WIN11_FIRST_BUILD:
             colorref = hex_to_colorref(caption_color())

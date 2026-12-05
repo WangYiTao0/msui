@@ -61,6 +61,7 @@ def test_resolve_zoom_percent_handles_auto_fixed_and_invalid():
 def test_read_work_area_windows_switches_and_restores_dpi_context(monkeypatch):
     ctx_calls: list[int | None] = []
     aware = {"on": False}
+    loaded_dlls: list[str] = []
 
     class _FakeRect(ctypes.Structure):
         _fields_ = [
@@ -83,28 +84,54 @@ def test_read_work_area_windows_switches_and_restores_dpi_context(monkeypatch):
             aware["on"] = False
             return ctypes.c_void_p(-2).value
 
-    class _FakeUser32:
-        SetThreadDpiAwarenessContext = _FakeSetCtx()
+    class _FakeSpi:
+        argtypes = None
+        restype = None
 
-        def SystemParametersInfoW(self, action, param, rect_ptr, flags):
+        def __call__(self, action, param, rect_ptr, flags):
             rect = ctypes.cast(rect_ptr, ctypes.POINTER(_FakeRect)).contents
             rect.left, rect.top, rect.right, rect.bottom = 0, 0, 1920, 1020
             return 1
 
-        def GetDpiForSystem(self):
+    class _FakeGetDpi:
+        argtypes = None
+        restype = None
+
+        def __call__(self):
             # 未切换 DPI 上下文时恒返 96；切到 SYSTEM_AWARE(-2) 后返回真实 150% DPI=144
             return 144 if aware["on"] else 96
 
+    fake_user32 = types.SimpleNamespace(
+        SetThreadDpiAwarenessContext=_FakeSetCtx(),
+        SystemParametersInfoW=_FakeSpi(),
+        GetDpiForSystem=_FakeGetDpi(),
+    )
+
     fake_wintypes = types.ModuleType("ctypes.wintypes")
     fake_wintypes.RECT = _FakeRect
-    fake_windll = types.SimpleNamespace(user32=_FakeUser32())
+    fake_wintypes.UINT = ctypes.c_uint
+    fake_wintypes.BOOL = ctypes.c_int
+
+    def fake_windll(name):
+        loaded_dlls.append(name)
+        return fake_user32
 
     monkeypatch.setattr(zoom.sys, "platform", "win32")
     monkeypatch.setitem(sys.modules, "ctypes.wintypes", fake_wintypes)
     monkeypatch.setattr(ctypes, "wintypes", fake_wintypes, raising=False)
-    monkeypatch.setattr(ctypes, "windll", fake_windll, raising=False)
+    monkeypatch.setattr(ctypes, "WinDLL", fake_windll, raising=False)
 
     assert zoom.read_work_area() == (1280, 680)
+    assert loaded_dlls == ["user32"]
+    assert fake_user32.SystemParametersInfoW.argtypes == [
+        fake_wintypes.UINT,
+        fake_wintypes.UINT,
+        ctypes.c_void_p,
+        fake_wintypes.UINT,
+    ]
+    assert fake_user32.SystemParametersInfoW.restype == fake_wintypes.BOOL
+    assert fake_user32.GetDpiForSystem.argtypes == []
+    assert fake_user32.GetDpiForSystem.restype == fake_wintypes.UINT
     assert ctx_calls == [ctypes.c_void_p(-2).value, 1001]
     assert aware["on"] is False
 

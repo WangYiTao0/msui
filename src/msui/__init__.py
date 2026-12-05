@@ -3,7 +3,7 @@
 模块一览（消费者契约与从零跑起来的步骤见仓库 README）：
 
   - :mod:`msui.webview2` —— WebView2 运行时检测与静默引导安装；
-  - :mod:`msui.resources` —— tokens / tokens-light / base 三份共享样式与 theme.js / runlog.js / zoom.js 的定位、解析与
+  - :mod:`msui.resources` —— tokens / tokens-light / base 三份共享样式与 theme.js / runlog.js / zoom.js / ui.js 的定位、解析与
     ``copy_assets``（启动时落进页面目录，头部带版本横幅）；
   - :mod:`msui.shell` —— ``run(...)`` 一行开 pywebview 窗口；
   - :mod:`msui.zoom` —— 150% 高分屏可用区适配与整页缩放挑档（配同包落地的 zoom.js）；

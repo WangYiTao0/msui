@@ -191,7 +191,16 @@
     if (!dlg || typeof dlg.showModal !== "function") return false;
     if (typeof document.contains === "function" && !document.contains(dlg)) return false;
     bindDrawerCloseReturnFocus(dlg);
-    if (returnFocusEl) dlg._msuiReturnFocus = returnFocusEl;
+    if (returnFocusEl) {
+      dlg._msuiReturnFocus = returnFocusEl;
+    } else if (
+      !dlg.open &&
+      document.activeElement &&
+      document.activeElement !== document.body &&
+      document.activeElement !== document.documentElement
+    ) {
+      dlg._msuiReturnFocus = document.activeElement;
+    }
     if (!dlg.open) dlg.showModal();
     return true;
   }
@@ -265,6 +274,7 @@
       if (
         event.target &&
         event.target.tagName === "DIALOG" &&
+        event.target.classList &&
         event.target.classList.contains("drawer") &&
         isOnBackdrop(event.target, event.clientX, event.clientY)
       ) {
@@ -275,8 +285,14 @@
     });
 
     document.addEventListener("click", function (event) {
+      var rawTarget = event.target;
+      var target =
+        rawTarget && typeof rawTarget.closest === "function"
+          ? rawTarget
+          : (rawTarget && rawTarget.parentElement) || null;
+
       // 1. 声明式打开抽屉（若位于菜单内，先收起菜单并记住触发器以备关闭后归还焦点）
-      var openBtn = event.target.closest("[data-drawer-open]");
+      var openBtn = target ? target.closest("[data-drawer-open]") : null;
       if (openBtn) {
         event.preventDefault();
         var ownerMenu = openBtn.closest("[data-menu]");
@@ -287,7 +303,7 @@
       }
 
       // 2. 声明式关闭抽屉
-      var closeBtn = event.target.closest("[data-drawer-close]");
+      var closeBtn = target ? target.closest("[data-drawer-close]") : null;
       if (closeBtn) {
         var parentDlg = closeBtn.closest("dialog");
         if (parentDlg) closeDrawer(parentDlg);
@@ -296,20 +312,21 @@
 
       // 3. 点击抽屉遮罩空白处关闭（仅当 pointerdown 与 click 均落在遮罩上，防拖选误关）
       if (
-        event.target &&
-        event.target === backdropDownTarget &&
-        event.target.tagName === "DIALOG" &&
-        event.target.classList.contains("drawer") &&
-        isOnBackdrop(event.target, event.clientX, event.clientY)
+        rawTarget &&
+        rawTarget === backdropDownTarget &&
+        rawTarget.tagName === "DIALOG" &&
+        rawTarget.classList &&
+        rawTarget.classList.contains("drawer") &&
+        isOnBackdrop(rawTarget, event.clientX, event.clientY)
       ) {
         backdropDownTarget = null;
-        closeDrawer(event.target);
+        closeDrawer(rawTarget);
         return;
       }
       backdropDownTarget = null;
 
       // 4. 下拉菜单触发器
-      var trigger = event.target.closest("[data-menu-trigger]");
+      var trigger = target ? target.closest("[data-menu-trigger]") : null;
       if (trigger) {
         var menu = trigger.closest("[data-menu]");
         var panel = menu && menu.querySelector(".menu-panel");
@@ -321,7 +338,7 @@
       }
 
       // 5. 点击菜单项后自动收起（键盘激活时归还焦点到触发器，鼠标点击不强加焦点环）
-      var item = event.target.closest(".menu-item");
+      var item = target ? target.closest(".menu-item") : null;
       if (item && !item.disabled && item.getAttribute("aria-disabled") !== "true") {
         var itemMenu = item.closest("[data-menu]");
         if (itemMenu) closeMenu(itemMenu, event.detail === 0);
@@ -329,7 +346,7 @@
       }
 
       // 6. 点击菜单外区域关闭全部菜单
-      if (!event.target.closest("[data-menu]")) {
+      if (!target || !target.closest("[data-menu]")) {
         closeAllMenus(null);
       }
     });

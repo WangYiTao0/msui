@@ -40,6 +40,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import webbrowser
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -59,8 +60,6 @@ __all__ = [
     "open_doc",
     "self_test",
 ]
-
-PKG_DIR = Path(__file__).resolve().parent
 
 # 豁免注释：<!-- 无需例子：理由 -->（中英文冒号都认）。
 EXEMPT_LABEL = "无需例子"
@@ -347,10 +346,10 @@ def _line_of(text: str, link: str) -> int:
 
 
 def _token_css() -> str:
-    from msui.resources import parse_tokens
+    from msui.resources import TOKENS_LIGHT_CSS_NAME, asset_path, parse_tokens, tokens_css_path
 
-    dark = parse_tokens((PKG_DIR / "tokens.css").read_text(encoding="utf-8"))
-    light = parse_tokens((PKG_DIR / "tokens-light.css").read_text(encoding="utf-8"))
+    dark = parse_tokens(tokens_css_path().read_text(encoding="utf-8"))
+    light = parse_tokens(asset_path(TOKENS_LIGHT_CSS_NAME).read_text(encoding="utf-8"))
 
     def decl(tokens: dict[str, str]) -> str:
         return "".join(f"--{k}: {v};" for k, v in tokens.items())
@@ -609,30 +608,63 @@ def self_test(echo: Callable[[str], None] = print) -> int:
 # ---------------------------------------------------------------- 打开文档
 
 
+_REDIRECT_MAX_AGE_SECONDS = 24 * 60 * 60
+
+
 def open_doc(path: str | os.PathLike, anchor: str = "", *,
              opener: Callable[[str], object] | None = None) -> dict:
     """用系统浏览器打开一份生成好的文档，并跳到 ``anchor``（标题锚点，不带 #）。
 
     回 ``{"opened": bool, "url": str, "message": str}``，``message`` 是给用户看的一句话；
-    文件不在不抛、不拿别的页顶上，``opened`` 为 False。Windows 上把 ``file:`` 地址交给
-    系统时 ``#锚`` 常被丢掉，所以带锚点时先写一张临时跳转页、打开它再跳过去。
-    ``opener`` 默认 :func:`webbrowser.open`，测试里换成假浏览器。
+    文件不在、跳转页写不进或浏览器调不起来都不抛异常，``opened`` 为 False。Windows 上
+    把 ``file:`` 地址交给系统时 ``#锚`` 常被丢掉，所以带锚点时先写一张临时跳转页、打开它
+    再跳过去。``opener`` 默认 :func:`webbrowser.open`，测试里换成假浏览器。
     """
     target = Path(path).resolve()
     if not target.is_file():
-        return {"opened": False, "url": "",
-                "message": f"没找到文档 {target.name}（{target.parent}），没打开。请维护者重新生成文档或重新打包。"}
+        return {
+            "opened": False,
+            "url": "",
+            "message": f"没找到说明文档 {target.name}，暂时无法打开。请维护者重新生成文档或重新打包。",
+        }
     url = target.as_uri() + ("#" + quote(anchor, safe="") if anchor else "")
-    launch = url
-    if anchor and sys.platform == "win32":
-        launch = _redirect_page(url).as_uri()
-    (opener or webbrowser.open)(launch)
+    try:
+        launch = _redirect_page(url).as_uri() if anchor and sys.platform == "win32" else url
+        opened = (opener or webbrowser.open)(launch)
+    except OSError:
+        return {
+            "opened": False,
+            "url": url,
+            "message": "暂时没能调起系统浏览器打开文档，请重试或联系维护者。",
+        }
+    if opened is False:
+        return {
+            "opened": False,
+            "url": url,
+            "message": "暂时没能调起系统浏览器打开文档，请重试或联系维护者。",
+        }
     return {"opened": True, "url": url, "message": f"已用浏览器打开 {target.name}"}
+
+
+def _cleanup_old_redirects(folder: Path, *, now: float | None = None) -> None:
+    """顺手清理超过 24 小时的旧跳转页，单个文件删不掉就跳过，不影响本次打开。"""
+    cutoff = (time.time() if now is None else now) - _REDIRECT_MAX_AGE_SECONDS
+    try:
+        candidates = list(folder.glob("open-*.html"))
+    except OSError:
+        return
+    for old in candidates:
+        try:
+            if old.is_file() and old.stat().st_mtime < cutoff:
+                old.unlink()
+        except OSError:
+            pass
 
 
 def _redirect_page(url: str) -> Path:
     folder = Path(tempfile.gettempdir()) / "msui-open-doc"
     folder.mkdir(parents=True, exist_ok=True)
+    _cleanup_old_redirects(folder)
     # 每次一张新跳转页：连点两份文档时，前一次的浏览器还没读到跳转页也不会被后一次改掉。
     fd, name = tempfile.mkstemp(prefix="open-", suffix=".html", dir=folder)
     os.close(fd)

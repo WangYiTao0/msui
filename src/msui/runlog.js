@@ -38,6 +38,7 @@
   var STATUS_TEXT = { running: "运行中", ok: "成功", error: "失败", stopped: "已停止" };
   var INTERVAL_MS = 500;
   var MAX_LINES = 2000;
+  var MAX_RUNS = 500;
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -62,6 +63,7 @@
   }
 
   function setup(section) {
+    if (section._msuiRunlogBound) return;
     var method = section.getAttribute("data-runlog") || "get_log";
     var list = section.querySelector("[data-runlog-list]");
     var count = section.querySelector("[data-runlog-count]");
@@ -69,6 +71,7 @@
     var clear = section.querySelector("[data-runlog-clear]");
     var folder = section.querySelector("[data-runlog-folder]");
     if (!list) return;
+    section._msuiRunlogBound = true;
 
     var last = 0;
     var shown = 0;
@@ -202,7 +205,21 @@
       else if (atBottom && !collapsed) list.scrollTop = list.scrollHeight;
     }
 
-    // 超过上限删最早的行；组里的行删空了，整组连同它的开合记录一起删。
+    // 超过上限删最早的行；组里的行删空了，整组连同它的开合记录与已结束运行信息一起删。
+    function pruneRuns() {
+      var ids = Object.keys(runs);
+      if (ids.length <= MAX_RUNS) return;
+      ids.sort(function (a, b) { return Number(a) - Number(b); });
+      var remaining = ids.length;
+      for (var i = 0; i < ids.length && remaining > MAX_RUNS; i++) {
+        var id = ids[i];
+        if (!groups[id] && runs[id] && runs[id].status !== "running") {
+          delete runs[id];
+          remaining--;
+        }
+      }
+    }
+
     function trim() {
       while (rows.length > MAX_LINES) {
         var gone = rows.shift();
@@ -212,8 +229,10 @@
           groups[id].node.remove();
           delete groups[id];
           delete userSet[id];
+          if (runs[id] && runs[id].status !== "running") delete runs[id];
         }
       }
+      pruneRuns();
     }
 
     function poll() {
@@ -241,6 +260,11 @@
         rows = [];
         latest = null;
         shown = 0;
+        var keptRuns = {};
+        for (var rid in runs) {
+          if (runs[rid] && runs[rid].status === "running") keptRuns[rid] = runs[rid];
+        }
+        runs = keptRuns;
         if (count) count.textContent = "";
       });
     }

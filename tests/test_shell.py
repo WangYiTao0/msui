@@ -716,6 +716,19 @@ def test_run_rejects_a_blank_id_before_doing_anything(monkeypatch, tmp_path, bla
     assert not storage.exists()
 
 
+@pytest.mark.parametrize("bad_id", [None, True, 123, 0])
+def test_run_rejects_non_string_single_instance_with_type_error(monkeypatch, tmp_path, bad_id):
+    """传入非 False 且非 str 的 single_instance 时抛清晰 TypeError，不报 AttributeError，也不碰 storage。"""
+    calls = _install_fake_webview(monkeypatch)
+    storage = tmp_path / "webview"
+
+    with pytest.raises(TypeError, match="single_instance"):
+        shell.run(PAGE, single_instance=bad_id, storage_dir=storage, version="1.0.0")  # type: ignore[arg-type]
+
+    assert calls.order == []
+    assert not storage.exists()
+
+
 def test_run_with_single_instance_acquires_that_id(monkeypatch):
     """给了 id 就拿这个 id 去抢锁——值用 miniprog.toml 的 id，全局唯一现成。"""
     calls = _install_fake_webview(monkeypatch)

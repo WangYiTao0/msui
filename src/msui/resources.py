@@ -179,13 +179,27 @@ def copy_assets(page_dir: str | Path, *, tempdir_fallback: bool = False) -> Path
         )
 
     staging = Path(tempfile.mkdtemp(prefix="msui-pages-"))
-    serve_dir = staging / (page_dir.name or "pages")
-    shutil.copytree(page_dir, serve_dir)
-    # copytree 会连只读位一起抄过来——而走到后备这里，多半正因为源目录只读。
-    # 临时副本必须可写（马上要往里落样式），把整棵副本的属主写位补回来。
-    for child in [serve_dir, *serve_dir.rglob("*")]:
-        child.chmod(child.stat().st_mode | stat.S_IWUSR)
-    _copy_assets_into(serve_dir)
+    try:
+        serve_dir = staging / (page_dir.name or "pages")
+        shutil.copytree(page_dir, serve_dir)
+        # copytree 会连只读位一起抄过来——而走到后备这里，多半正因为源目录只读。
+        # 临时副本必须可写（马上要往里落样式），把整棵副本的属主写位补回来；
+        # 跳过软链，避免悬空链接报错或误改链接目标权限。
+        for child in [serve_dir, *serve_dir.rglob("*")]:
+            if child.is_symlink():
+                continue
+            child.chmod(child.stat().st_mode | stat.S_IWUSR)
+        _copy_assets_into(serve_dir)
+    except Exception:
+        for item in [staging, *staging.rglob("*")]:
+            if item.is_symlink():
+                continue
+            try:
+                item.chmod(item.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR)
+            except OSError:
+                pass
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     _log.info("tempdir 后备生效，页面改从 %s 端出", serve_dir)
     return serve_dir
 

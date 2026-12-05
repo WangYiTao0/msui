@@ -35,6 +35,12 @@ def _rule_block(selector: str) -> str:
     return match.group(1)
 
 
+def _rule_pos(selector: str) -> int:
+    match = re.search(r"(?m)^" + re.escape(selector) + r"\s*\{", BASE_CSS)
+    assert match, f"base.css 里找不到规则块：{selector}"
+    return match.start()
+
+
 def test_drawer_width_token_exists_and_is_whitelisted():
     tokens = resources.parse_tokens(resources.tokens_css_path().read_text(encoding="utf-8"))
     assert "drawer-width" in tokens
@@ -42,9 +48,9 @@ def test_drawer_width_token_exists_and_is_whitelisted():
 
 
 def test_button_variants_and_kbd_exist_after_base_button():
-    base_pos = BASE_CSS.index("button, .btn {")
+    base_pos = _rule_pos("button, .btn")
     for sel in ("button.ghost, .btn.ghost", "button.danger, .btn.danger", "kbd"):
-        pos = BASE_CSS.index(sel + " {")
+        pos = _rule_pos(sel)
         assert pos > base_pos, f"{sel} 必须写在通用 button 规则之后"
     assert "var(--error-bg)" in _rule_block("button.danger, .btn.danger")
     assert "var(--error)" in _rule_block("button.danger, .btn.danger")
@@ -127,6 +133,7 @@ const timers = [];
 let nextTid = 1;
 
 function makeEl(tag, attrs = {}) {
+  const listeners = {};
   const el = {
     tagName: tag.toUpperCase(),
     attrs: { ...attrs },
@@ -138,7 +145,8 @@ function makeEl(tag, attrs = {}) {
     focused: false,
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return this.attrs[k] ?? null; },
-    addEventListener() {},
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    dispatch(type, ev = {}) { (listeners[type] || []).forEach((fn) => fn(ev)); },
     appendChild(child) { child.parent = this; this.children.push(child); return child; },
     remove() {
       if (this.parent) {
@@ -161,7 +169,16 @@ const panel = makeEl("div", { class: "menu-panel" });
 panel.querySelectorAll = () => items;
 const menu = makeEl("div", { class: "menu" });
 menu.querySelector = (sel) => (sel === "[data-menu-trigger]" ? trigger : sel === ".menu-panel" ? panel : null);
-trigger.closest = (sel) => (sel === "[data-menu]" ? menu : null);
+trigger.closest = (sel) => (sel === "[data-menu]" ? menu : sel === "[data-menu-trigger]" ? trigger : null);
+panel.closest = (sel) => (sel === "[data-menu]" ? menu : null);
+
+const mountedDlg = makeEl("dialog", { class: "drawer" });
+mountedDlg.open = false;
+mountedDlg.showModal = function () { this.open = true; };
+mountedDlg.close = function () { this.open = false; this.dispatch("close"); };
+body.appendChild(mountedDlg);
+const invokerBtn = makeEl("button");
+body.appendChild(invokerBtn);
 
 const ctx = {
   window: {},
@@ -178,15 +195,17 @@ const ctx = {
   document: {
     readyState: "complete",
     body,
+    documentElement: makeEl("html"),
     activeElement: trigger,
     createElement: (tag) => makeEl(tag),
     contains: (node) => node === body || body.children.includes(node),
     querySelector(sel) {
       if (sel === ".toast-stack") return stack;
+      if (sel === "#mounted-drawer") return mountedDlg;
       if (sel === "[bad") throw new SyntaxError("invalid selector");
       return null;
     },
-    querySelectorAll: () => [],
+    querySelectorAll: (sel) => (sel === "[data-menu] .menu-panel:not([hidden])" && !panel.hidden ? [panel] : []),
     addEventListener(type, fn) {
       (docListeners[type] = docListeners[type] || []).push(fn);
     },
@@ -231,9 +250,96 @@ docListeners.keydown[0]({
 if (ctx.document.activeElement !== items[3]) {
   throw new Error("ArrowUp 应落到最后一项 items[3]");
 }
+
+// 4. click 委托面对无 closest 目标（如 Document / 合成事件）不崩并能收起菜单；Text 节点回退 parentElement
+docListeners.click[0]({ target: null });
+if (!panel.hidden) throw new Error("点击无 target 合成事件应安全收起菜单");
+docListeners.click[0]({ target: { nodeType: 3, parentElement: trigger } });
+if (panel.hidden) throw new Error("点击触发器内 Text 节点应回退 parentElement 打开菜单");
+docListeners.click[0]({ target: {} });
+if (!panel.hidden) throw new Error("点击无 closest 对象应安全关闭已开菜单");
+
+// 5. 编程式 openDrawer 未传 returnFocusEl 时，自动记录打开前焦点并在关闭后归还
+invokerBtn.focused = false;
+ctx.document.activeElement = invokerBtn;
+if (ctx.msui.openDrawer("#mounted-drawer") !== true) throw new Error("编程式 openDrawer 失败");
+ctx.document.activeElement = mountedDlg;
+ctx.msui.closeDrawer("#mounted-drawer");
+if (ctx.document.activeElement !== invokerBtn || !invokerBtn.focused) {
+  throw new Error("编程式 openDrawer 关闭后未把焦点还给打开前元素");
+}
 """
     res = subprocess.run(
         ["node", "-e", script, str(PKG_DIR / "ui.js")],
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, res.stderr or res.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="需要 node 运行 theme.js 行为测试")
+def test_theme_js_runtime_and_reinit_guard_via_node():
+    """用 Node VM 真跑 theme.js：默认浅色、切换写 localStorage、Text 节点点击与重复加载防重绑。"""
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const code = fs.readFileSync(process.argv[1], "utf8");
+
+function runScenario(initialSaved, loadTimes) {
+  const attrs = {};
+  const btnAttrs = {};
+  const docListeners = {};
+  const storage = {};
+  if (initialSaved !== null) storage.theme = initialSaved;
+  const btn = {
+    setAttribute(k, v) { btnAttrs[k] = String(v); },
+    closest(sel) { return sel === "[data-theme-toggle]" ? btn : null; },
+  };
+  const ctx = {
+    window: {},
+    localStorage: {
+      getItem: (k) => (k in storage ? storage[k] : null),
+      setItem: (k, v) => { storage[k] = String(v); },
+    },
+    document: {
+      readyState: "complete",
+      documentElement: {
+        getAttribute: (k) => (k in attrs ? attrs[k] : null),
+        setAttribute: (k, v) => { attrs[k] = String(v); },
+        removeAttribute: (k) => { delete attrs[k]; },
+      },
+      querySelectorAll: (sel) => (sel === "[data-theme-toggle]" ? [btn] : []),
+      addEventListener(t, fn) { (docListeners[t] = docListeners[t] || []).push(fn); },
+    },
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  for (let i = 0; i < loadTimes; i++) vm.runInContext(code, ctx);
+  return { attrs, btnAttrs, docListeners, storage, btn };
+}
+
+// 1. 首次加载（localStorage 未存过）默认浅色；重复加载一次不重复绑 click
+const s1 = runScenario(null, 2);
+if (s1.attrs["data-theme"] !== "light") throw new Error("默认应为浅色");
+if (s1.btnAttrs["aria-label"] !== "切换到深色") throw new Error("浅色下按钮文案不对");
+if ((s1.docListeners.click || []).length !== 1) throw new Error("重复加载 theme.js 绑定了多个 click");
+
+// 2. 点击一次切到深色（Text 节点回退 parentElement 也工作）
+s1.docListeners.click[0]({ target: { nodeType: 3, parentElement: s1.btn } });
+if ("data-theme" in s1.attrs) throw new Error("点击一次后应切到深色");
+if (s1.storage.theme !== "") throw new Error("深色偏好应写入空串");
+if (s1.btnAttrs["aria-label"] !== "切换到浅色") throw new Error("深色下按钮文案不对");
+
+// 3. 已有深色偏好 "" 时开窗保持深色，再点一次切回浅色
+const s2 = runScenario("", 1);
+if ("data-theme" in s2.attrs) throw new Error("保存为空串时应保持深色");
+s2.docListeners.click[0]({ target: s2.btn });
+if (s2.attrs["data-theme"] !== "light" || s2.storage.theme !== "light") {
+  throw new Error("深色切回浅色失败");
+}
+"""
+    res = subprocess.run(
+        ["node", "-e", script, str(PKG_DIR / "theme.js")],
         capture_output=True,
         text=True,
     )

@@ -2346,7 +2346,7 @@ class Api:
 2. 页面（HTML/CSS/JS）放本仓 pages/ 目录。启动三步：page_dir() 定位页面目录
    （冻结态 sys._MEIPASS/pages，源码态在启动文件旁）→
    serve_dir = msui.resources.copy_assets(page_dir()) →
-   msui.shell.run(serve_dir / "index.html", title="应用名")。开窗一律用
+   msui.shell.run(serve_dir / "index.html", title="应用名", single_instance="<miniprog.toml 的 id>")。开窗一律用
    copy_assets 的返回值。
 3. 页面 <head> 依次相对引用 tokens.css、base.css。copy_assets 每次启动无条件
    覆盖落下这两份外加可选的 tokens-light.css、theme.js、runlog.js、zoom.js、ui.js，七份都不入仓、不手改
@@ -2472,6 +2472,23 @@ class Api:
     跨满列的单元格，里面放 .empty 空态块和「清除筛选」。焦点环、动效
     节奏（--motion-*）、主区段落行宽（--measure）、深色原生控件都由 base.css
     / tokens.css 做好，不自己写 :focus-visible、不写字面 ms。
+23. 高分屏适配与整页缩放（0.15.0 起，opt-in）：大窗程序在 150% 缩放笔记本防出屏，
+    开窗传 msui.shell.run(..., fit_work_area=True)（Python 侧另有 msui.zoom 的
+    read_work_area / fit_window_size / pick_auto_zoom / resolve_zoom_percent）。
+    需要整页缩放与 Ctrl+=/-/0 快捷键时在页面引入 <script src="zoom.js"></script>，
+    经 window.msuiZoom（apply / clamp / bindShortcuts）接管；行高亮、锁定底色、
+    焦点环、浮层阴影与闪光反馈直接用 --row-selected / --lock-bg / --focus-ring /
+    --shadow-pop / --flash 五个现成 token。
+24. 高频交互组件与宽表增强（0.16.0 起，opt-in）：引入 <script src="ui.js"></script>
+    即可用 Toast 轻提示（msui.toast(...)，自动托管 .toast-stack）、原生侧抽屉
+    （<dialog class="drawer"> + data-drawer-open / data-drawer-close 或
+    msui.openDrawer / closeDrawer）与下拉操作菜单（<div class="menu" data-menu> +
+    [data-menu-trigger] + .menu-panel[hidden] + .menu-item，msui.closeAllMenus()）。
+    纯 CSS 部件免脚本即生效：幽灵/危险按钮（button.ghost / button.danger）、快捷键
+    徽章 <kbd>、四向悬浮提示 [data-tooltip]、紧凑表格 .grid.dense、左右冻结列
+    .sticky-left / .sticky-right、勾选行 tr.checked / 锁定行 tr.locked、批量操作条
+    .bulk-bar（收放靠 hidden，不写 display）、骨架屏 .skeleton 与增强空态
+    .empty.compact / .empty-actions。
 ```
 
 ## 发布（维护者）

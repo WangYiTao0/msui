@@ -14,8 +14,11 @@ pywebview/WinForms 的原生标题栏默认是白色，与深色页面内容撞�
 """
 from __future__ import annotations
 
+import ctypes
 import logging
 import re
+import sys
+import types
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -326,3 +329,62 @@ def test_native_not_ready_skips_with_debug_only(window, chrome_log_records):
     assert chrome_log_records[0].levelno == logging.DEBUG
     assert chrome_log_records[0].exc_info is None
     assert "before_show" in chrome_log_records[0].getMessage()
+
+
+def test_apply_dark_chrome_prefers_64bit_handle_over_32bit():
+    """64 位 Windows 上 IntPtr 可能超过 32 位有符号上限：优先 ToInt64()，不因 ToInt32() 溢出降级。"""
+    big_hwnd = 0x0000_7FFF_1234_5678
+    setter = RecordingSetter()
+
+    def overflow_32():
+        raise OverflowError("Arithmetic operation resulted in an overflow.")
+
+    win64 = SimpleNamespace(
+        native=SimpleNamespace(
+            Handle=SimpleNamespace(ToInt64=lambda: big_hwnd, ToInt32=overflow_32)
+        )
+    )
+    ok = chrome.apply_dark_chrome(win64, platform="win32", build=22621, set_attribute=setter)
+    assert ok is True
+    assert setter.calls == [
+        (big_hwnd, chrome.DWMWA_CAPTION_COLOR, chrome.hex_to_colorref(chrome.caption_color()))
+    ]
+
+
+def test_dwm_set_window_attribute_uses_isolated_windll_with_explicit_signature(monkeypatch):
+    """真实 dwmapi 路径走独立 ctypes.WinDLL('dwmapi') 并显式声明 argtypes/restype。"""
+    recorded: list[tuple] = []
+
+    class _FakeDwmFn:
+        argtypes = None
+        restype = None
+
+        def __call__(self, hwnd, attr, data_ptr, size):
+            recorded.append((hwnd, attr, size))
+            return 0
+
+    fake_dwmapi = types.SimpleNamespace(DwmSetWindowAttribute=_FakeDwmFn())
+    fake_wintypes = types.ModuleType("ctypes.wintypes")
+    fake_wintypes.HWND = ctypes.c_void_p
+    fake_wintypes.DWORD = ctypes.c_uint32
+    loaded_dlls: list[str] = []
+
+    def fake_windll(name):
+        loaded_dlls.append(name)
+        return fake_dwmapi
+
+    monkeypatch.setitem(sys.modules, "ctypes.wintypes", fake_wintypes)
+    monkeypatch.setattr(ctypes, "wintypes", fake_wintypes, raising=False)
+    monkeypatch.setattr(ctypes, "WinDLL", fake_windll, raising=False)
+
+    rc = chrome._dwm_set_window_attribute(0x1234_5678_9ABC, chrome.DWMWA_CAPTION_COLOR, 0x00171414)
+    assert rc == 0
+    assert loaded_dlls == ["dwmapi"]
+    assert fake_dwmapi.DwmSetWindowAttribute.argtypes == [
+        fake_wintypes.HWND,
+        fake_wintypes.DWORD,
+        ctypes.c_void_p,
+        fake_wintypes.DWORD,
+    ]
+    assert fake_dwmapi.DwmSetWindowAttribute.restype is ctypes.c_long
+    assert recorded == [(0x1234_5678_9ABC, chrome.DWMWA_CAPTION_COLOR, 4)]

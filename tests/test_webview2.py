@@ -19,6 +19,7 @@ seam：`is_webview2_installed` 的 `read_registry`、`ensure_webview2` 的
 from __future__ import annotations
 
 import re
+import subprocess
 
 import pytest
 
@@ -32,6 +33,7 @@ from msui.webview2 import (
     BootstrapperDownloadError,
     ensure_webview2,
     is_webview2_installed,
+    run_installer_default,
 )
 
 
@@ -197,6 +199,30 @@ def test_installer_nonzero_exit_code_returns_structured_error():
     assert result.ok is False
     assert result.error.kind == ERR_INSTALL_FAILED
     assert "1603" in result.error.message
+
+
+def test_run_installer_default_normalizes_timeout_and_ensure_returns_human_error(monkeypatch):
+    """静默安装超时（subprocess.TimeoutExpired）必须归一化成非零退出码，不能打崩程序。"""
+    import msui.webview2 as webview2_module
+
+    def hanging_run(cmd, **_kwargs):
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=180.0)
+
+    monkeypatch.setattr(webview2_module.subprocess, "run", hanging_run)
+
+    assert run_installer_default(["fake.exe", "/silent", "/install"]) == -1
+
+    result = ensure_webview2(
+        read_registry=_missing_reader(),
+        download_bootstrapper=lambda _url, target: target.write_bytes(b"fake"),
+        run_installer=run_installer_default,
+    )
+    assert result.ok is False
+    assert result.installed_now is False
+    assert result.error is not None
+    assert result.error.kind == ERR_INSTALL_FAILED
+    assert "developer.microsoft.com" in result.error.message
+    assert "TimeoutExpired" not in result.error.message
 
 
 def test_still_missing_after_install_returns_structured_error():

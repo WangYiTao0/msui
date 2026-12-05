@@ -15,7 +15,8 @@
   运行和最新序号，形状见该方法。行与运行的变化共用一条序号，运行结束也推进
   序号——只取「上次之后」的页面也收得到组头从「运行中」变成结论。
 - 线程安全：一把锁管内存里的状态，后台线程跑业务时照样记。落文件另有一把文件锁，
-  在内存锁之外写（拿到文件锁再放内存锁，文件里的先后与序号一致），慢盘不挡取日志。
+  在内存锁之外写（内存锁内只追加待写队列，释放后再持文件锁顺序落盘，文件里的先后与
+  序号一致），慢盘不挡取日志。
 - 内存有上限：行数超过 ``max_lines`` 丢最旧的；运行条目超过 ``max_runs`` 丢最旧
   的已结束运行。序号从不回退。
 - 可选按天落文件：给了 ``log_dir`` 才写，``<log_dir>/<YYYY-MM-DD>.log`` 一天一份；
@@ -29,6 +30,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import logging
 import re
 import threading
@@ -72,6 +74,7 @@ class RunLog:
     ) -> None:
         self._lock = threading.Lock()
         self._file_lock = threading.Lock()
+        self._pending_writes: deque[tuple[dt.datetime, str, str, str]] = deque()
         self._file_warned = False
         self._lines: deque[dict] = deque(maxlen=max_lines)
         self._runs: OrderedDict[int, dict] = OrderedDict()  # id → {..., "rev": 最后变化的序号}
@@ -88,23 +91,28 @@ class RunLog:
         if level not in LEVELS:
             raise ValueError(f"运行日志的等级只认 {LEVELS}，收到 {level!r}")
         text = _one_newline(str(text))
-        self._lock.acquire()
-        try:
+        with self._lock:
             now = self._clock()
             run_name = self._runs[self._current]["name"] if self._current is not None else ""
             self._append_line(now, level, text)
             if self.log_dir is None:
                 return
-            # 先拿文件锁再放内存锁：文件里的先后与序号一致，而写盘时内存锁已经放开
-            self._file_lock.acquire()
-        finally:
-            self._lock.release()
-        try:
-            error = self._append_file(now, level, run_name, text)
-        finally:
-            self._file_lock.release()
-        if error is not None:
-            self._warn_file_once(error)
+            # 内存锁内只入队、立即释放：慢盘期间其他写线程与前端 since() 都不会被挡住，
+            # 落盘顺序仍严格与序号一致。
+            self._pending_writes.append((now, level, run_name, text))
+        self._flush_pending_writes()
+
+    def _flush_pending_writes(self) -> None:
+        """持文件锁顺序排空待写队列：每弹一条仅短持内存锁，慢盘不阻塞 since()。"""
+        with self._file_lock:
+            while True:
+                with self._lock:
+                    if not self._pending_writes:
+                        return
+                    now, level, run_name, text = self._pending_writes.popleft()
+                error = self._append_file(now, level, run_name, text)
+                if error is not None:
+                    self._warn_file_once(error)
 
     def _append_line(self, now: dt.datetime, level: str, text: str) -> None:
         """内存里追加一行（调用方持有内存锁）。"""
@@ -120,12 +128,15 @@ class RunLog:
     def _warn_file_once(self, error: OSError) -> None:
         """文件写不进：只在内存里提示一次（不再落文件、不走 logging——Handler 挂在
         根 logger 上时会绕回自己）。"""
+        reason = _describe_write_error(error)
         with self._lock:
             if self._file_warned:
                 return
             self._file_warned = True
             self._append_line(
-                self._clock(), "warn", f"日志文件写不进：{self.log_dir}（{error}）"
+                self._clock(),
+                "warn",
+                f"日志文件写不进：{reason}。界面仍正常显示，请检查目录权限或磁盘空间。",
             )
 
     def info(self, text: str) -> None:
@@ -267,6 +278,23 @@ def read_log_file(path: str | Path) -> list[dict]:
     for entry in entries:
         entry["text"] = "\n".join(entry["text"])
     return entries
+
+
+def _describe_write_error(error: OSError) -> str:
+    """把常见写盘 OSError 翻成中文原因，不把英文错误码或原始路径直接甩给业务用户。"""
+    if isinstance(error, PermissionError) or error.errno in (errno.EACCES, errno.EPERM):
+        return "没有写入权限"
+    if isinstance(error, FileNotFoundError) or error.errno == errno.ENOENT:
+        return "目录不存在或已被移除"
+    if isinstance(
+        error, (IsADirectoryError, NotADirectoryError, FileExistsError)
+    ) or error.errno in (errno.EISDIR, errno.ENOTDIR, errno.EEXIST):
+        return "日志路径不是可用目录"
+    if error.errno in (errno.ENOSPC, errno.EDQUOT):
+        return "磁盘空间不足"
+    if error.errno == errno.EROFS:
+        return "所在位置只读"
+    return "磁盘写入异常"
 
 
 def _one_newline(text: str) -> str:

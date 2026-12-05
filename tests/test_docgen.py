@@ -5,8 +5,11 @@
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import sys
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
@@ -312,6 +315,69 @@ def test_open_doc_missing_file_does_not_open(tmp_path):
     result = docgen.open_doc(tmp_path / "没有.html", "x", opener=opened.append)
     assert result["opened"] is False and opened == []
     assert "没有.html" in result["message"]
+    assert str(tmp_path) not in result["message"]
+
+
+def test_open_doc_reports_false_when_opener_returns_false_or_raises_oserror(tmp_path, monkeypatch):
+    monkeypatch.setattr(docgen.sys, "platform", "darwin")
+    page = tmp_path / "index.html"
+    page.write_text("x", encoding="utf-8")
+
+    r_false = docgen.open_doc(page, opener=lambda _u: False)
+    assert r_false["opened"] is False
+    assert r_false["url"] == page.resolve().as_uri()
+    assert "浏览器" in r_false["message"]
+
+    def broken_opener(_u):
+        raise OSError("no browser")
+
+    r_err = docgen.open_doc(page, opener=broken_opener)
+    assert r_err["opened"] is False
+    assert "浏览器" in r_err["message"]
+
+
+def test_open_doc_catches_redirect_page_oserror_on_windows(tmp_path, monkeypatch):
+    monkeypatch.setattr(docgen.sys, "platform", "win32")
+    page = tmp_path / "index.html"
+    page.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(
+        docgen, "_redirect_page", lambda _u: (_ for _ in ()).throw(OSError("readonly temp"))
+    )
+
+    result = docgen.open_doc(page, "锚点", opener=lambda _u: True)
+    assert result["opened"] is False
+    assert "浏览器" in result["message"]
+
+
+def test_redirect_page_cleans_up_entries_older_than_24_hours(tmp_path, monkeypatch):
+    monkeypatch.setattr(docgen.tempfile, "gettempdir", lambda: str(tmp_path))
+    folder = tmp_path / "msui-open-doc"
+    folder.mkdir()
+    stale = folder / "open-stale.html"
+    fresh = folder / "open-fresh.html"
+    stale.write_text("old", encoding="utf-8")
+    fresh.write_text("new", encoding="utf-8")
+    old_ts = time.time() - 25 * 3600
+    os.utime(stale, (old_ts, old_ts))
+
+    created = docgen._redirect_page("file:///example.html#sec")
+    assert created.is_file()
+    assert not stale.exists()
+    assert fresh.exists()
+
+
+def test_token_css_uses_msui_resources_meipass_resolution(tmp_path, monkeypatch):
+    bundle = tmp_path / "msui"
+    bundle.mkdir(parents=True)
+    (bundle / "tokens.css").write_text(":root { --win: #112233; }", encoding="utf-8")
+    (bundle / "tokens-light.css").write_text(
+        ':root[data-theme="light"] { --win: #ddeeff; }', encoding="utf-8"
+    )
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+
+    css = docgen._token_css()
+    assert "--win: #112233;" in css
+    assert "--win: #ddeeff;" in css
 
 
 def test_without_markdown_it_the_command_says_how_to_install(tmp_path, capsys, monkeypatch):

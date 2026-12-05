@@ -56,7 +56,16 @@ def read_work_area() -> tuple[int, int] | None:
         if sys.platform == "win32":
             from ctypes import wintypes
 
-            user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+            user32 = ctypes.WinDLL("user32")
+            user32.SystemParametersInfoW.argtypes = [
+                wintypes.UINT,
+                wintypes.UINT,
+                ctypes.c_void_p,
+                wintypes.UINT,
+            ]
+            user32.SystemParametersInfoW.restype = wintypes.BOOL
+            user32.GetDpiForSystem.argtypes = []
+            user32.GetDpiForSystem.restype = wintypes.UINT
             prev_ctx = None
             set_ctx = getattr(user32, "SetThreadDpiAwarenessContext", None)
             if set_ctx is not None:

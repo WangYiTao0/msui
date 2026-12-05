@@ -187,9 +187,9 @@ def run_installer_default(command: Sequence[str]) -> int:
             timeout=_INSTALL_TIMEOUT_SECONDS,
             check=False,
         )
-    except OSError:
-        # 连起都起不来（比如文件被杀软删了）—— 归一化成非零退出码，
-        # 调用方不需要多分辨一种"安装器压根没跑起来"的异常类型。
+    except (OSError, subprocess.TimeoutExpired):
+        # 连起都起不来（比如文件被杀软删了）或静默安装超时——归一化成非零退出码，
+        # 调用方统一走 ERR_INSTALL_FAILED 人话引导，不让异常打崩程序。
         return -1
     return completed.returncode
 

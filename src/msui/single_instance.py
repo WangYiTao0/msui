@@ -26,6 +26,7 @@
 """
 from __future__ import annotations
 
+import errno
 import logging
 import sys
 import tempfile
@@ -79,11 +80,15 @@ def _acquire_posix(path: Path) -> object | None:
     handle = path.open("a+b")
     try:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        # EWOULDBLOCK/EAGAIN：别人正持着。这是**预期**结果不是故障，
-        # 所以在这里就地转成 None，不让它冒到 acquire 的降级分支去。
+    except OSError as exc:
         handle.close()
-        return None
+        if isinstance(exc, BlockingIOError) or exc.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
+            # EWOULDBLOCK/EAGAIN：别人正持着。这是**预期**结果不是故障，
+            # 所以在这里就地转成 None，不让它冒到 acquire 的降级分支去。
+            return None
+        # 其他 OSError（如 EOPNOTSUPP、ENOLCK、EIO）是加锁机制真故障：
+        # 重新抛出，交由 acquire() 按「失败放行」纪律记日志并允许开窗。
+        raise
     return handle
 
 
@@ -194,16 +199,21 @@ SW_RESTORE = 9
 
 
 def _set_foreground(hwnd: int) -> bool:
-    """真家伙：先从最小化还原，再抢前台。返回 SetForegroundWindow 的 BOOL。
+    """真家伙：仅在最小化时还原，再抢前台。返回 SetForegroundWindow 的 BOOL。
 
-    ShowWindow 那一步不能省：窗口被最小化时 SetForegroundWindow 只会让它在
-    任务栏闪，用户看不到界面——而用户的意图是「把它打开」。
+    先查 IsIconic：只对最小化的窗口调 ShowWindow(SW_RESTORE)，避免把最大化窗口
+    强制缩小成普通尺寸；非最小化窗口直接 SetForegroundWindow 即可。
     """
     import ctypes
     from ctypes import wintypes
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.IsIconic.restype = wintypes.BOOL
     user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.ShowWindow.restype = wintypes.BOOL
     user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-    user32.ShowWindow(hwnd, SW_RESTORE)
+    user32.SetForegroundWindow.restype = wintypes.BOOL
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
     return bool(user32.SetForegroundWindow(hwnd))

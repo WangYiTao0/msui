@@ -43,6 +43,12 @@
     label();
   }
 
+  if (window.__msuiThemeBound) {
+    label();
+    return;
+  }
+  window.__msuiThemeBound = true;
+
   var saved = null;
   try { saved = localStorage.getItem(KEY); } catch (e) { saved = null; }
   apply(saved !== "");
@@ -50,8 +56,12 @@
   // 事件委托挂在 document 上：脚本在 <head> 里跑的时候按钮还没解析出来，
   // 委托不用等 DOM，按钮后来才插进页面也照样接得住。
   document.addEventListener("click", function (event) {
-    var target = event.target;
-    var button = target && target.closest ? target.closest("[data-theme-toggle]") : null;
+    var rawTarget = event.target;
+    var target =
+      rawTarget && typeof rawTarget.closest === "function"
+        ? rawTarget
+        : (rawTarget && rawTarget.parentElement) || null;
+    var button = target ? target.closest("[data-theme-toggle]") : null;
     if (!button) return;
     var light = !isLight();
     apply(light);

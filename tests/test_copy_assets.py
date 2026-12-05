@@ -195,3 +195,54 @@ def test_version_banner_single_source_is_package_metadata(monkeypatch):
     """横幅版本值 == msui.get_version()——伪造元数据版本，横幅必须跟着走。"""
     monkeypatch.setattr(msui, "get_version", lambda: "9.9.9")
     assert resources.version_banner() == "/* msui 9.9.9 */\n"
+
+
+def test_tempdir_fallback_cleans_staging_dir_when_copy_fails(tmp_path, monkeypatch):
+    """tempdir 后备在中途失败时，新建的 msui-pages-* 临时目录必须被清理，不留残骸。"""
+    page_dir = _make_page_dir(tmp_path)
+    created_staging: list = []
+    real_mkdtemp = resources.tempfile.mkdtemp
+
+    def spy_mkdtemp(*args, **kwargs):
+        d = real_mkdtemp(*args, **kwargs)
+        created_staging.append(d)
+        return d
+
+    monkeypatch.setattr(resources.tempfile, "mkdtemp", spy_mkdtemp)
+    monkeypatch.setattr(
+        resources,
+        "_copy_assets_into",
+        lambda _d: (_ for _ in ()).throw(OSError("写盘失败")),
+    )
+
+    with pytest.raises(OSError, match="写盘失败"):
+        resources.copy_assets(page_dir, tempdir_fallback=True)
+
+    assert len(created_staging) == 1
+    assert not os.path.exists(created_staging[0])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="chmod 只读目录与软链语义在 POSIX 验证")
+def test_tempdir_fallback_skips_symlinks_during_chmod(tmp_path, monkeypatch):
+    """tempdir 后备在补写位时跳过 symlink，不因悬空软链崩溃。"""
+    page_dir = _make_page_dir(tmp_path)
+    real_copytree = shutil.copytree
+
+    def copytree_with_symlink(src, dst, *args, **kwargs):
+        out = real_copytree(src, dst, *args, **kwargs)
+        os.chmod(dst, 0o755)
+        os.symlink(tmp_path / "does-not-exist", os.path.join(dst, "dangling.link"))
+        os.chmod(dst, 0o555)
+        return out
+
+    monkeypatch.setattr(resources.shutil, "copytree", copytree_with_symlink)
+    os.chmod(page_dir, 0o555)
+    try:
+        served = resources.copy_assets(page_dir, tempdir_fallback=True)
+    finally:
+        os.chmod(page_dir, 0o755)
+    try:
+        assert (served / "dangling.link").is_symlink()
+        assert (served / "tokens.css").is_file()
+    finally:
+        shutil.rmtree(served.parent, ignore_errors=True)
