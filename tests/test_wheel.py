@@ -5,11 +5,14 @@
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 import tomllib
 import zipfile
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,7 +22,9 @@ def _version_from_pyproject() -> str:
     return data["project"]["version"]
 
 
-def test_wheel_contains_msui_package(tmp_path):
+@pytest.fixture(scope="module")
+def wheel(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("wheel")
     # --no-isolation：hatchling 已在 dev 环境里，省一次隔离环境搭建
     subprocess.run(
         [sys.executable, "-m", "build", "--wheel", "--no-isolation",
@@ -36,7 +41,12 @@ def test_wheel_contains_msui_package(tmp_path):
     whl = wheels[0]
     # wheel 文件名里的版本号也来自 pyproject（hatchling 保证，这里钉死防漂移）
     assert whl.name == f"msui-{version}-py3-none-any.whl"
+    return whl
 
+
+def test_wheel_contains_msui_package(wheel):
+    whl = wheel
+    version = _version_from_pyproject()
     names = zipfile.ZipFile(whl).namelist()
     assert "msui/__init__.py" in names, f"wheel 里没有 msui 包，实际内容：{names}"
 
@@ -83,3 +93,11 @@ def test_wheel_contains_msui_package(tmp_path):
     docs_extra = [r for r in requires if "extra == 'docs'" in r or 'extra == "docs"' in r]
     assert any(r.startswith("markdown-it-py") for r in docs_extra), requires
     assert "Provides-Extra: docs" in metadata
+
+
+def test_wheel_has_no_user_paths(wheel):
+    # 与 Windows 发布扫描的 Select-String 默认忽略大小写口径一致。
+    pattern = re.compile(rb"C:\\Users\\|/Users/", re.IGNORECASE)
+    with zipfile.ZipFile(wheel) as zf:
+        hits = [name for name in zf.namelist() if pattern.search(zf.read(name))]
+    assert hits == [], f"wheel 文件含用户路径（含 METADATA）：{hits}"
