@@ -1253,7 +1253,7 @@ body.app .bulk-bar.floating { bottom: calc(var(--space-5) + 28px); }
 }
 
 /* 诊断导出状态始终可见（日志折叠时也能读取结果）。 */
-.runlog .eyebrow { flex-wrap: wrap; }
+.runlog .eyebrow:has([data-msui-export-log]) { flex-wrap: wrap; }
 .runlog-export-status {
   color: var(--text-dim);
   font-size: inherit;
