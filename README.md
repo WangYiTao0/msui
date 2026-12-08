@@ -104,17 +104,27 @@ class Api:
         """msui 只负责按钮；诊断包的收集与脱敏交给可选的 mskit。"""
         def export() -> dict:
             try:
-                from mskit import export_diagnostic_zip
-            except ModuleNotFoundError as exc:
-                if exc.name != "mskit":
-                    raise
-                return {"ok": False}
-            result = export_diagnostic_zip(
-                app_id="msui-example-minimal",
-                app_version=APP_VERSION,
-                log_dir=self._log_dir,
-            )
-            return {"ok": True, **result.to_dict()}
+                try:
+                    from mskit import export_diagnostic_zip
+                except ModuleNotFoundError as exc:
+                    if exc.name != "mskit":
+                        raise
+                    return {"ok": False}
+                result = export_diagnostic_zip(
+                    app_id="msui-example-minimal",
+                    app_version=APP_VERSION,
+                    log_dir=self._log_dir,
+                )
+                return {"ok": True, **result.to_dict()}
+            except Exception as exc:
+                reason = (
+                    "没有写入权限，请检查诊断包保存目录的权限。"
+                    if isinstance(exc, PermissionError)
+                    else "请稍后重试，或联系维护人员查看运行日志。"
+                )
+                message = f"导出诊断日志失败：{reason}"
+                self._runlog.error(f"{message}（{type(exc).__name__}: {exc}）")
+                return {"ok": False, "error": message}
 
         return self._serial.run(export)
 

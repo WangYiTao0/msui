@@ -88,3 +88,38 @@ def test_minimal_api_exports_real_redacted_zip(tmp_path, monkeypatch):
         logs = [name for name in archive.namelist() if name.startswith("logs/")]
         assert logs
         assert "PrivatePerson" not in archive.read(logs[0]).decode()
+
+
+def test_minimal_api_export_failure_is_logged_to_disk(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    import mskit
+    from examples.minimal.app import Api
+    from msui.runlog import RunLog, read_log_file
+
+    export = Mock(side_effect=PermissionError("Permission denied: private-path"))
+    monkeypatch.setattr(mskit, "export_diagnostic_zip", export)
+    log_dir = tmp_path / "logs"
+    log = RunLog(log_dir=log_dir)
+    api = Api(log, log_dir)
+
+    reply = api.export_log()
+
+    assert reply == {
+        "busy": False,
+        "data": {
+            "ok": False,
+            "error": "导出诊断日志失败：没有写入权限，请检查诊断包保存目录的权限。",
+        },
+    }
+    export.assert_called_once()
+    lines = log.since(0)["lines"]
+    assert len(lines) == 1
+    assert lines[0]["level"] == "error"
+    assert reply["data"]["error"] in lines[0]["text"]
+    assert "PermissionError: Permission denied: private-path" in lines[0]["text"]
+    persisted = read_log_file(next(log_dir.glob("*.log")))
+    assert persisted[0]["text"] == lines[0]["text"]
+    assert persisted[0]["level"] == "error"
+    # 失败也要释放串行锁，后续桥接调用仍可执行。
+    assert api.ping() == {"busy": False, "data": "pong 来自 Python"}
