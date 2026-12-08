@@ -16,6 +16,7 @@
 </head>
 <body>
   <h1>示例小程序</h1>
+  <span class="app-version" aria-label="应用版本">v1.0.0</span>
   <p>下面全是裸标签：没有写任何一行自定义样式，长相与版式（边距、垂直节奏、
     居中的大读数）全来自共享的 base.css。</p>
   <output class="display">42</output>
@@ -133,6 +134,11 @@
       <button class="primary" id="confirm-yes">确定搬迁</button>
     </div>
   </dialog>
+  <section class="runlog" data-runlog="get_log" aria-label="运行日志">
+    <div class="eyebrow"><span class="t">运行日志</span><span class="n" data-runlog-count></span><span class="grow"></span><button type="button" data-msui-export-log>导出诊断日志</button><button type="button" data-runlog-toggle aria-expanded="true">折叠</button></div>
+    <div class="runlog-list" data-runlog-list></div>
+  </section>
+  <script src="runlog.js"></script>
   <script>
     // 桥的页面侧三件事（详见 README「桥的页面侧」一节）：
     // 1. pywebviewready 之后才允许调用（js_api 注入完成的信号）；

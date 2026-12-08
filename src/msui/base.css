@@ -1251,3 +1251,22 @@ body.app .bulk-bar.floating { bottom: calc(var(--space-5) + 28px); }
     animation: none !important; transition: none !important;
   }
 }
+
+/* 诊断导出状态始终可见（日志折叠时也能读取结果）。 */
+.runlog .eyebrow { flex-wrap: wrap; }
+.runlog-export-status {
+  color: var(--text-dim);
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+.app-version {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--space-1);
+  color: var(--muted);
+  background: var(--card);
+  font-size: inherit;
+  white-space: nowrap;
+}

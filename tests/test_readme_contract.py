@@ -147,7 +147,7 @@ def test_readme_install_url_pins_current_version():
         "README 的安装行与「给 AI 的转述块」都要钉当前版本的 wheel URL"
     )
     # 不许残留旧版本的下载 URL
-    stale = set(re.findall(r"releases/download/v(\d+\.\d+\.\d+)", README))
+    stale = set(re.findall(r"WangYiTao0/msui/releases/download/v(\d+\.\d+\.\d+)", README))
     assert stale == {version}, f"README 里残留了别的版本的下载 URL：{stale}"
 
 

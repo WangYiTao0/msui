@@ -28,7 +28,8 @@ from msui.testing import SmokeDriver
 # 本仓钉死的 msui 版本，与 requirements 里 wheel URL 的版本号一致，升级
 # msui 时两处一起改。冒烟据此断言横幅——钉死常量证明「产物带的确实是钉的
 # 这一版」；改读 importlib.metadata 只是回显装了哪版、永远绿，证明不了钉住。
-MSUI_PINNED = "0.16.1"
+MSUI_PINNED = "0.17.0"
+APP_VERSION = "1.0.0"
 
 
 class Api:
@@ -39,9 +40,10 @@ class Api:
     {"busy": True, ...}，绝不排队——连点五下不会攒成一队。
     """
 
-    def __init__(self, runlog: RunLog) -> None:
+    def __init__(self, runlog: RunLog, log_dir: Path | None = None) -> None:
         self._serial = Serializer()
         self._runlog = runlog
+        self._log_dir = log_dir
 
     def ping(self) -> dict:
         """页面调一次拿一句应答：{"busy": False, "data": "pong 来自 Python"}。"""
@@ -51,6 +53,24 @@ class Api:
         """日志区每半秒调一次：since 之后的新行与运行变化。不包 Serializer——
         RunLog 自己线程安全，取日志不该被正在跑的业务动作挡成「忙」。"""
         return self._runlog.since(since)
+
+    def export_log(self) -> dict:
+        """msui 只负责按钮；诊断包的收集与脱敏交给可选的 mskit。"""
+        def export() -> dict:
+            try:
+                from mskit import export_diagnostic_zip
+            except ModuleNotFoundError as exc:
+                if exc.name != "mskit":
+                    raise
+                return {"ok": False}
+            result = export_diagnostic_zip(
+                app_id="msui-example-minimal",
+                app_version=APP_VERSION,
+                log_dir=self._log_dir,
+            )
+            return {"ok": True, **result.to_dict()}
+
+        return self._serial.run(export)
 
 
 def demo_log(runlog: RunLog) -> None:
@@ -486,13 +506,23 @@ def make_smoke_script(serve_dir: Path, runlog: RunLog):
 
 def main() -> None:
     serve_dir = copy_assets(page_dir())  # 每次启动覆盖落样式，页面永远跟着装的这版 msui 走
-    runlog = RunLog()  # 要按天落文件就给 log_dir=（比如 storage_dir 下的「日志」）
+    try:
+        from mskit import install_exception_hooks, logs_dir
+    except ModuleNotFoundError as exc:
+        if exc.name != "mskit":
+            raise
+        log_dir = None
+        runlog = RunLog()  # 未装 mskit 的旧程序仍可独立运行
+    else:
+        log_dir = logs_dir(ensure=True)
+        runlog = RunLog(log_dir=log_dir)
+        install_exception_hooks(runlog, app_name="示例小程序")
     demo_log(runlog)
     smoke = os.environ.get("APP_SMOKE") == "1"
     driver = SmokeDriver(make_smoke_script(serve_dir, runlog)) if smoke else None
     run(
         serve_dir / "index.html",
-        js_api=Api(runlog),
+        js_api=Api(runlog, log_dir),
         title="示例小程序",
         single_instance="msui-example-minimal",  # 连点图标只开一扇窗
         hidden=driver is not None,

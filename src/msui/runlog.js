@@ -283,7 +283,67 @@
     setInterval(poll, INTERVAL_MS);
   }
 
+  // 不要求页面有日志列表：独立导出按钮也能使用，重复加载不会重复绑定。
+  function setupExport(button) {
+    if (button._msuiExportBound) return;
+    button._msuiExportBound = true;
+    var pending = false;
+    var owner = button.closest("[data-runlog]") || button.parentElement;
+    var status = owner.querySelector("[data-msui-export-status]");
+    if (!status) {
+      status = el("div", "runlog-export-status");
+      status.setAttribute("data-msui-export-status", "");
+      var logList = owner.querySelector("[data-runlog-list]");
+      if (logList) owner.insertBefore(status, logList);
+      else owner.appendChild(status);
+    }
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+
+    function feedback(message) { status.textContent = message; }
+    button.addEventListener("click", function (event) {
+      event.preventDefault();
+      if (pending || button.disabled) return;
+      var api = window.pywebview && window.pywebview.api;
+      var name = button.getAttribute("data-msui-export-log") || "export_log";
+      if (!api || typeof api[name] !== "function") {
+        feedback("导出功能暂不可用，程序可能尚未就绪或未启用此功能。请稍后重试；仍不可用请联系维护人员。");
+        return;
+      }
+      pending = true;
+      var label = button.textContent;
+      button.disabled = true;
+      button.textContent = "导出中…";
+      button.setAttribute("aria-busy", "true");
+      feedback("正在导出诊断日志，请稍候。");
+      var failure = "诊断日志未能导出，可能是保存位置不可写或程序暂时异常。请稍后重试；仍失败请联系维护人员。";
+      new Promise(function (resolve) { resolve(api[name]()); })
+        .then(function (reply) {
+          if (reply && reply.busy === true) {
+            feedback("正在处理，请稍候；当前操作结束后请再次点击导出。");
+            return;
+          }
+          var got = unwrap(reply);
+          if (got && got.ok === true && typeof got.zip_path === "string" && got.zip_path.trim()) {
+            feedback("已导出诊断日志：" + got.zip_path);
+          } else {
+            // 不直接显示后端 error/message，避免把英文异常或堆栈交给用户。
+            feedback(failure);
+          }
+        })
+        .catch(function () { feedback(failure); })
+        .then(function () {
+          pending = false;
+          button.disabled = false;
+          button.textContent = label;
+          button.setAttribute("aria-busy", "false");
+        });
+    });
+  }
+
   function start() {
+    var exports = document.querySelectorAll("[data-msui-export-log]");
+    for (var j = 0; j < exports.length; j++) setupExport(exports[j]);
     var sections = document.querySelectorAll("[data-runlog]");
     for (var i = 0; i < sections.length; i++) setup(sections[i]);
   }

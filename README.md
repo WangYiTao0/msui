@@ -15,7 +15,7 @@ requirements 里写一行钉版本的 wheel URL，无需任何凭据；**升级 
 两处版本号**：
 
 ```
-msui @ https://github.com/WangYiTao0/msui/releases/download/v0.16.1/msui-0.16.1-py3-none-any.whl
+msui @ https://github.com/WangYiTao0/msui/releases/download/v0.17.0/msui-0.17.0-py3-none-any.whl
 ```
 
 另外两个工具的去处按宿主平台的接入契约分工：**`pyinstaller` 也进
@@ -25,6 +25,16 @@ requirements——平台 CI 在测试步内现装，本机开发时装一次：
 
 ```
 pip install pytest
+```
+
+### 推荐搭配 mskit
+
+`msui` 专注页面渲染、交互和开窗；`mskit` 负责日志落盘与清理、单实例、脱敏诊断包、异常兜底。安装 `mskit` 后，`msui.runlog` 和 `msui.single_instance` 直接共享对应的 mskit 模块，类、函数和锁状态均为同一对象。未安装时保留原内置行为，运行时依赖仍只有 `pywebview`。
+
+新小程序在 `requirements.txt` 中独立钉住两个 wheel（上面的 msui 行加下面这一行）：
+
+```text
+mskit @ https://github.com/WangYiTao0/mskit/releases/download/v0.1.0/mskit-0.1.0-py3-none-any.whl
 ```
 
 ## 2. 最小启动
@@ -64,7 +74,8 @@ from msui.testing import SmokeDriver
 # 本仓钉死的 msui 版本，与 requirements 里 wheel URL 的版本号一致，升级
 # msui 时两处一起改。冒烟据此断言横幅——钉死常量证明「产物带的确实是钉的
 # 这一版」；改读 importlib.metadata 只是回显装了哪版、永远绿，证明不了钉住。
-MSUI_PINNED = "0.16.1"
+MSUI_PINNED = "0.17.0"
+APP_VERSION = "1.0.0"
 
 
 class Api:
@@ -75,9 +86,10 @@ class Api:
     {"busy": True, ...}，绝不排队——连点五下不会攒成一队。
     """
 
-    def __init__(self, runlog: RunLog) -> None:
+    def __init__(self, runlog: RunLog, log_dir: Path | None = None) -> None:
         self._serial = Serializer()
         self._runlog = runlog
+        self._log_dir = log_dir
 
     def ping(self) -> dict:
         """页面调一次拿一句应答：{"busy": False, "data": "pong 来自 Python"}。"""
@@ -87,6 +99,24 @@ class Api:
         """日志区每半秒调一次：since 之后的新行与运行变化。不包 Serializer——
         RunLog 自己线程安全，取日志不该被正在跑的业务动作挡成「忙」。"""
         return self._runlog.since(since)
+
+    def export_log(self) -> dict:
+        """msui 只负责按钮；诊断包的收集与脱敏交给可选的 mskit。"""
+        def export() -> dict:
+            try:
+                from mskit import export_diagnostic_zip
+            except ModuleNotFoundError as exc:
+                if exc.name != "mskit":
+                    raise
+                return {"ok": False}
+            result = export_diagnostic_zip(
+                app_id="msui-example-minimal",
+                app_version=APP_VERSION,
+                log_dir=self._log_dir,
+            )
+            return {"ok": True, **result.to_dict()}
+
+        return self._serial.run(export)
 
 
 def demo_log(runlog: RunLog) -> None:
@@ -522,13 +552,23 @@ def make_smoke_script(serve_dir: Path, runlog: RunLog):
 
 def main() -> None:
     serve_dir = copy_assets(page_dir())  # 每次启动覆盖落样式，页面永远跟着装的这版 msui 走
-    runlog = RunLog()  # 要按天落文件就给 log_dir=（比如 storage_dir 下的「日志」）
+    try:
+        from mskit import install_exception_hooks, logs_dir
+    except ModuleNotFoundError as exc:
+        if exc.name != "mskit":
+            raise
+        log_dir = None
+        runlog = RunLog()  # 未装 mskit 的旧程序仍可独立运行
+    else:
+        log_dir = logs_dir(ensure=True)
+        runlog = RunLog(log_dir=log_dir)
+        install_exception_hooks(runlog, app_name="示例小程序")
     demo_log(runlog)
     smoke = os.environ.get("APP_SMOKE") == "1"
     driver = SmokeDriver(make_smoke_script(serve_dir, runlog)) if smoke else None
     run(
         serve_dir / "index.html",
-        js_api=Api(runlog),
+        js_api=Api(runlog, log_dir),
         title="示例小程序",
         single_instance="msui-example-minimal",  # 连点图标只开一扇窗
         hidden=driver is not None,
@@ -712,6 +752,7 @@ if __name__ == "__main__":
 </head>
 <body>
   <h1>示例小程序</h1>
+  <span class="app-version" aria-label="应用版本">v1.0.0</span>
   <p>下面全是裸标签：没有写任何一行自定义样式，长相与版式（边距、垂直节奏、
     居中的大读数）全来自共享的 base.css。</p>
   <output class="display">42</output>
@@ -829,6 +870,11 @@ if __name__ == "__main__":
       <button class="primary" id="confirm-yes">确定搬迁</button>
     </div>
   </dialog>
+  <section class="runlog" data-runlog="get_log" aria-label="运行日志">
+    <div class="eyebrow"><span class="t">运行日志</span><span class="n" data-runlog-count></span><span class="grow"></span><button type="button" data-msui-export-log>导出诊断日志</button><button type="button" data-runlog-toggle aria-expanded="true">折叠</button></div>
+    <div class="runlog-list" data-runlog-list></div>
+  </section>
+  <script src="runlog.js"></script>
   <script>
     // 桥的页面侧三件事（详见 README「桥的页面侧」一节）：
     // 1. pywebviewready 之后才允许调用（js_api 注入完成的信号）；
@@ -983,6 +1029,7 @@ if __name__ == "__main__":
 <body class="app">
   <header class="top">
     <h1>应用名</h1>
+    <span class="app-version" aria-label="应用版本">v1.0.0</span>
     <div class="seg" id="views">
       <button class="on" aria-pressed="true">视图甲</button>
       <button aria-pressed="false">视图乙</button>
@@ -1060,7 +1107,7 @@ if __name__ == "__main__":
         </div>
       </div>
       <section class="runlog" data-runlog="get_log" aria-label="运行日志">
-        <div class="eyebrow"><span class="t">运行日志</span><span class="n" data-runlog-count></span><span class="grow"></span><button type="button" data-runlog-clear>清空显示</button><button type="button" data-runlog-toggle aria-expanded="true">折叠</button></div>
+        <div class="eyebrow"><span class="t">运行日志</span><span class="n" data-runlog-count></span><span class="grow"></span><button type="button" data-msui-export-log>导出诊断日志</button><button type="button" data-runlog-clear>清空显示</button><button type="button" data-runlog-toggle aria-expanded="true">折叠</button></div>
         <div class="runlog-list" data-runlog-list></div>
       </section>
     </main>
@@ -1383,7 +1430,7 @@ base.css，行为在 msui 落下来的 `runlog.js`——**页面不写轮询和�
 
    ```python
    # examples/minimal/app.py 片段
-       runlog = RunLog()  # 要按天落文件就给 log_dir=（比如 storage_dir 下的「日志」）
+       runlog = RunLog(log_dir=log_dir)
    ```
 
    ```python
@@ -1430,7 +1477,7 @@ base.css，行为在 msui 落下来的 `runlog.js`——**页面不写轮询和�
    ```html
    <!-- examples/minimal/pages/app-layout.html 片段 -->
    <section class="runlog" data-runlog="get_log" aria-label="运行日志">
-     <div class="eyebrow"><span class="t">运行日志</span><span class="n" data-runlog-count></span><span class="grow"></span><button type="button" data-runlog-clear>清空显示</button><button type="button" data-runlog-toggle aria-expanded="true">折叠</button></div>
+     <div class="eyebrow"><span class="t">运行日志</span><span class="n" data-runlog-count></span><span class="grow"></span><button type="button" data-msui-export-log>导出诊断日志</button><button type="button" data-runlog-clear>清空显示</button><button type="button" data-runlog-toggle aria-expanded="true">折叠</button></div>
      <div class="runlog-list" data-runlog-list></div>
    </section>
    ```
@@ -1461,6 +1508,14 @@ base.css，行为在 msui 落下来的 `runlog.js`——**页面不写轮询和�
 - 原话可以选中复制（`run()` 默认文字可选）。
 
 旧的 `<pre class="log">` 原样保留（不换行、不折叠），没换新部件的页面一个像素不变。
+
+### 导出诊断日志与应用版本（0.17.0 起）
+
+在页面或日志区放 `data-msui-export-log` 按钮并引用 `runlog.js` 即自动接入，未放按钮的老页面没有变化。属性值为空时调用 `js_api.export_log()`，自定义方法可写 `data-msui-export-log="save_diagnostics"`。后端返回 `{ok: true, zip_path: "..."}`，或 Serializer 的 `{busy: false, data: ...}`；忙碌信封显示「正在处理，请稍候」。导出期间禁用按钮并显示「导出中…」，结果显示在自动创建的中文状态栏中（也可自行放 `data-msui-export-status`），日志折叠后仍可读。异常或失败结果统一给中文原因和重试建议，不直接展示后端异常文本。
+
+示例 `Api.export_log()` 将 `mskit.export_diagnostic_zip(...).to_dict()` 加上 `ok: true` 后返回；诊断包脱敏与保存完全由 mskit 负责。只装 msui 时示例仍能启动，但导出不可用。`main()` 示范安装 mskit 时启用日志落盘、清理和异常兜底。
+
+应用版本使用 `.app-version`（示例为 `v1.0.0`，对应 `APP_VERSION`），下游应从自己的版本来源填入；这不是 msui 库版本，不会自动探测或伪造应用版本。应用式完整示例见 `app-layout.html`，默认启动的 `index.html` 也可直接试用导出按钮。
 
 ### 可访问性：焦点、播报、表单错误、忙碌、未保存、回车（0.14.0 起）
 
@@ -2163,6 +2218,13 @@ class Api:
 生成前用 `--check` 看一遍；缺例子的节会被点名，例如
 `docs/件数.md:12: 「2. 件数怎么算」这一节没有例子`。
 
+## 从 0.16.x 升到 0.17.0
+
+- 更新 msui wheel URL 与 `MSUI_PINNED` 到 `0.17.0`，启动时重新 `copy_assets`。
+- 老程序无需安装 mskit、无需改页面或 Python 调用。需要诊断导出时，另钉 `mskit v0.1.0`，配置持久日志目录，并按最小示例提供 `export_log` 与按钮。
+- 安装 mskit 后日志和单实例入口自动转发；新增日志保留期等行为以 mskit 契约为准（默认清理超过 30 天的日志），单实例 id 必须是非空字符串。
+- 版本徽标显示应用自身版本；msui 保持 `dependencies = ["pywebview"]`，不自动下载 mskit。
+
 ## 从 0.15.x 升到 0.16.0
 
 0.16.0 新增**高频交互组件包**（纯原生 CSS + 零构建轻量脚本 `ui.js`，全部 opt-in，旧页面升级零差异）：
@@ -2340,7 +2402,7 @@ class Api:
 ```text
 本项目界面使用 msui（共享 UI 运行时与样式，pywebview + WebView2）。约定如下：
 1. 安装：requirements 里写一行钉版本 wheel URL（升级 = 只改版本号）：
-   msui @ https://github.com/WangYiTao0/msui/releases/download/v0.16.1/msui-0.16.1-py3-none-any.whl
+   msui @ https://github.com/WangYiTao0/msui/releases/download/v0.17.0/msui-0.17.0-py3-none-any.whl
    另加一行 pyinstaller（宿主平台接入契约要求它进 requirements，CI 打包
    要用）；pytest 不进 requirements，CI 测试步内现装。
 2. 页面（HTML/CSS/JS）放本仓 pages/ 目录。启动三步：page_dir() 定位页面目录

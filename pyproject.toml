@@ -3,7 +3,7 @@ name = "msui"
 # 版本号**只写这里一处**（tests/test_version.py 盯着这个单一来源）。
 # 发布：git tag v<这个号> && git push origin v<这个号>，
 # CI 在装依赖之前核对 tag 与这里一致，不一致当场 fail（scripts/check_tag_version.py）。
-version = "0.16.1"
+version = "0.17.0"
 description = "小程序共享 UI 运行时与样式（pywebview + WebView2）——骨架先行，功能后续迁入"
 readme = "README.md"
 # 本包要被同一批小程序装，下限与它们的运行环境对齐（3.11 起有 tomllib）。
@@ -26,6 +26,7 @@ hook-dirs = "msui._pyinstaller:get_hook_dirs"
 # 不进运行时依赖——小程序本体和冻结产物都用不到它（tests/test_wheel.py 盯着）。
 docs = ["markdown-it-py>=3.0"]
 dev = [
+    "mskit @ https://github.com/WangYiTao0/mskit/releases/download/v0.1.0/mskit-0.1.0-py3-none-any.whl",
     # 生成器的测试要它；与 docs 组同一条，测试环境装 .[dev] 就够。
     "markdown-it-py>=3.0",
     "pytest>=8.0",
@@ -39,6 +40,7 @@ dev = [
 # 且不写入 wheel METADATA（不影响运行时最小依赖与 Provides-Extra: docs 断言）。
 [dependency-groups]
 dev = [
+    "mskit @ https://github.com/WangYiTao0/mskit/releases/download/v0.1.0/mskit-0.1.0-py3-none-any.whl",
     "markdown-it-py>=3.0",
     "pytest>=8.0",
     "build>=1.0",
@@ -48,6 +50,10 @@ dev = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+# 仅开发测试额外依赖钉已发布的 mskit wheel；不进入运行时最小依赖。
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/msui"]
