@@ -809,18 +809,19 @@ def test_status_bar_is_a_thin_muted_strip_with_a_top_rule():
     assert re.search(r"padding: var\(--space-\d\) var\(--space-\d\)", status)
 
 
-def test_seg_is_a_card_coloured_track_of_borderless_buttons():
+def test_seg_is_a_recessed_track_of_borderless_buttons():
     seg = rule(".seg")
     assert "display: inline-flex" in seg
-    assert "background: var(--card)" in seg and "border: 1px solid var(--border)" in seg
+    assert "background: var(--track)" in seg and "border: 0" in seg
     button = rule(".seg button")
     assert "border: 0" in button and "background: none" in button
 
 
 def test_seg_marks_the_current_option_with_on():
     on = rule(".seg button.on")
-    assert "background: var(--wash)" in on and "color: var(--text)" in on
+    assert "background: var(--seg-thumb)" in on and "color: var(--text)" in on
     assert "font-weight: 600" in on
+    assert "var(--seg-thumb-shadow)" in on
 
 
 def test_seg_button_overrides_the_base_button_by_source_order():
@@ -877,11 +878,9 @@ DOT_STATES = ("ok", "warn", "info", "error")
 RUNLOG_STATUS_COLOURS = (("running", "info"), ("ok", "ok"), ("error", "error"))
 
 WIDGET_PAIRS = (
-    (".seg", "border", "card"),
-    (".seg", "border", "win"),
-    (".seg button", "text-dim", "card"),
-    (".seg button.on", "text", "card"),
-    (".seg button:hover", "text", "card"),
+    (".seg button", "text-dim", "track"),
+    (".seg button.on", "text", "seg-thumb"),
+    (".seg button:hover", "text", "track"),
     (".pill", "muted", "card"),
     (".pill", "muted", "win"),
     *((f".pill.{s}", s, "card") for s in PILL_STATES),
@@ -892,8 +891,7 @@ WIDGET_PAIRS = (
     (":focus-visible", "info", "win"),
     (":focus-visible", "info", "card"),
     # ---- 票 #22：列表页 / 设置页部件 ----
-    (".grid", "border", "card"),
-    (".grid", "border", "win"),
+    ("th", "muted", "table-head"),
     (".grid tbody tr.sel", "brand", "card"),
     (".chip", "text-dim", "card"),
     (".chip", "border", "card"),
@@ -933,8 +931,6 @@ WIDGET_PAIRS = (
     (".eyebrow", "muted", "win"),
     (".eyebrow .n", "text-dim", "card"),
     (".eyebrow .n", "text-dim", "win"),
-    (".step.cur", "border", "card"),
-    (".step.cur", "border", "win"),
     (".step .num i", "text-dim", "win"),
     (".step .num i", "border-hover", "win"),
     (".step .num i", "border-hover", "card"),
@@ -1059,13 +1055,16 @@ def test_fade_in_is_stopped_by_reduced_motion():
 
 def test_grid_is_a_bounded_scroller_around_a_plain_table():
     """`<div class="grid"><table>…</table></div>`：外框自己横竖滚、限高，
-    窗口不跟着被宽表撑出横滚条。外框画成一张卡（底 / 描边 / 圆角同 .card）。"""
+    窗口不跟着被宽表撑出横滚条。外框画成一张卡（底 / 光学发丝边 / 圆角同 .card）；
+    嵌进 .card 内时自动去掉重复外框，避免双重硬框嵌套。"""
     grid = rule(".grid")
     assert "overflow: auto" in grid
     assert re.search(r"max-height: \d+vh", grid)
     assert "background: var(--card)" in grid
-    assert "border: 1px solid var(--border)" in grid
-    assert "border-radius: 10px" in rule(".card") and "border-radius: 10px" in grid
+    assert "border: 1px solid var(--border-subtle)" in grid
+    assert "border-radius: 14px" in rule(".card") and "border-radius: 14px" in grid
+    nested = rule(".card > .grid")
+    assert "border: 0" in nested and "box-shadow: none" in nested
 
 
 def test_grid_header_sticks_while_the_body_scrolls():
@@ -1073,7 +1072,7 @@ def test_grid_header_sticks_while_the_body_scrolls():
     表头底下透出来。"""
     th = rule(".grid th")
     assert "position: sticky" in th and "top: 0" in th
-    assert "background: var(--card)" in th
+    assert "background: var(--table-head)" in th
     assert "white-space: nowrap" in th
 
 
@@ -1302,12 +1301,12 @@ def test_eyebrow_title_never_wraps_under_a_long_note():
 
 def test_step_is_a_rounded_block_with_an_invisible_border_until_current():
     """步骤卡平时没底没边（边框透明占位，切到当前态时不跳一像素）；当前态 .cur
-    是卡片底 + 分隔线边。"""
+    是卡片底 + 光学发丝边与阴影。"""
     step = rule(".step")
     assert "border: 1px solid transparent" in step
-    assert "border-radius: 10px" in step
+    assert "border-radius: 12px" in step
     cur = rule(".step.cur")
-    assert "background: var(--card)" in cur and "border-color: var(--border)" in cur
+    assert "background: var(--card)" in cur and "border-color: var(--border-subtle)" in cur
 
 
 def test_step_number_is_a_ring_that_fills_with_brand_when_done():
@@ -1765,8 +1764,8 @@ def test_disabled_controls_keep_resting_visual_state_on_hover():
         assert disabled_hover["opacity"] == ".5"
         assert disabled_hover["cursor"] == "default"
         assert disabled_hover["transform"] == "none"
-        assert disabled_hover["background"] == "transparent"
-        assert disabled_hover["color"] == "var(--text-dim)"
+        assert disabled_hover["background"] == "var(--btn-bg)"
+        assert disabled_hover["color"] == "var(--text)"
 
     # 3. 主按钮禁用悬停（button.primary 与 .btn.primary 两条路径）：不掉回 transparent 也不变 --brand-down
     for base_sel in ("button", ".btn"):
@@ -1804,7 +1803,7 @@ def test_disabled_controls_keep_resting_visual_state_on_hover():
         ".seg button", ".seg button:hover", ".seg button:disabled:hover",
         ".seg button.on", ".seg button.on:disabled:hover",
     })
-    assert seg_on["background"] == "var(--wash)"
+    assert seg_on["background"] == "var(--seg-thumb)"
     assert seg_on["color"] == "var(--text)"
 
     # 6. 筛选片（未选中 / 已选中）禁用悬停

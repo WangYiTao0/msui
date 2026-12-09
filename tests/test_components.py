@@ -146,6 +146,27 @@ def test_tabs_and_tab_rules_use_tokens_without_hardcoded_colors():
         assert "rgb(" not in block and "rgba(" not in block
 
 
+def test_squircle_app_icon_primitives_use_tokens_without_hardcoded_colors():
+    """Squircle 应用图标原语（.app-icon / .app-icon.sm / .app-icon--brand）全走 token、零硬编码色值。"""
+    icon_block = _rule_block(".app-icon")
+    assert "width: 32px" in icon_block and "height: 32px" in icon_block
+    assert "border-radius: 8px" in icon_block
+    assert "var(--card-inner-glow)" in icon_block
+
+    sm_block = _rule_block(".app-icon.sm")
+    assert "width: 28px" in sm_block and "height: 28px" in sm_block
+    assert "border-radius: 7px" in sm_block
+
+    brand_block = _rule_block(".app-icon--brand")
+    assert "var(--brand)" in brand_block
+    assert "var(--on-brand)" in brand_block
+    assert "var(--brand-btn-shadow)" in brand_block
+
+    for block in (icon_block, sm_block, brand_block):
+        assert not gate.HEX_LITERAL_RE.findall(block)
+        assert "rgb(" not in block and "rgba(" not in block
+
+
 def test_ui_js_lands_with_banner_and_passes_a11y_and_hex_gates(tmp_path):
     serve = resources.copy_assets(tmp_path)
     landed = serve / "ui.js"

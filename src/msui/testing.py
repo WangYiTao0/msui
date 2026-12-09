@@ -202,15 +202,24 @@ NON_HEX_TOKENS = frozenset(
         "ease-enter",  # 动效节奏：进场缓动曲线
         "ease-out",  # 动效节奏：Apple 物理阻尼退出曲线
         "ease-spring",  # 动效节奏：轻量弹性回弹曲线
+        "border-subtle",  # 卡片/表格行/顶栏柔和光学发丝边（半透明）
+        "border-btn",  # 次要浮钮柔和触感描边（半透明）
         "surface-highlight",  # 卡片/面板顶部 1px 光学内高光（半透明）
+        "brand-highlight",  # 主按钮/进度条顶部 1px 玻璃高光（半透明）
         "shadow-key",  # 卡片近距贴地阴影（半透明）
         "shadow-ambient",  # 卡片远距环境弥散阴影（半透明）
         "shadow-hover-key",  # 卡片悬停近距阴影（半透明）
         "shadow-hover-ambient",  # 卡片悬停环境阴影（半透明）
+        "brand-shadow-key",  # 主按钮近距阴影（半透明）
+        "brand-shadow-ambient",  # 主按钮柔和品牌色漫反射阴影（半透明）
         "focus-halo",  # 输入框聚焦柔和光晕（半透明）
         "card-inner-glow",  # 组合光学顶部内高光（量值）
         "card-shadow",  # 组合双层环境阴影（量值）
         "card-hover-shadow",  # 组合悬停双层阴影（量值）
+        "btn-shadow",  # 次要浮钮组合光学阴影（量值）
+        "brand-btn-shadow",  # 主按钮/品牌图标组合光学阴影（量值）
+        "seg-thumb-shadow",  # 分段选中滑块组合光学阴影（量值）
+        "input-shadow",  # 输入框微凹内阴影（量值）
         "error-bg",  # error 系半透明底
         "error-strip-border",  # error 系半透明边框
         "error-wash",  # error 系 hover 提亮罩
@@ -402,6 +411,16 @@ BASE_TOKEN_PAIRS: tuple[TokenPair, ...] = (
     # ---- 正文（4.5）：side 底（应用式左栏 .rail） ----
     TokenPair("主文字 text（side 底）", "text", "side", TEXT_MINIMUM),
     TokenPair("次要文字 text-dim（side 底）", "text-dim", "side", TEXT_MINIMUM),
+    # ---- Apple macOS 控件实色表面（分段滑块 / 次要浮钮 / 输入槽 / 表头） ----
+    TokenPair("分段选中滑块文字 text（seg-thumb 底）", "text", "seg-thumb", TEXT_MINIMUM),
+    TokenPair("分段未选中文字 text-dim（track 底）", "text-dim", "track", TEXT_MINIMUM),
+    TokenPair("分段悬停文字 text（track 底）", "text", "track", TEXT_MINIMUM),
+    TokenPair("次要浮钮文字 text（btn-bg 底）", "text", "btn-bg", TEXT_MINIMUM),
+    TokenPair("次要浮钮悬停文字 text（btn-hover-bg 底）", "text", "btn-hover-bg", TEXT_MINIMUM),
+    TokenPair("次要浮钮次要文字 text-dim（btn-bg 底）", "text-dim", "btn-bg", TEXT_MINIMUM),
+    TokenPair("输入框文字 text（input-bg 底）", "text", "input-bg", TEXT_MINIMUM),
+    TokenPair("输入框占位符 muted（input-bg 底）", "muted", "input-bg", DISABLED_MINIMUM),
+    TokenPair("表头文字 muted（table-head 底）", "muted", "table-head", DISABLED_MINIMUM),
     # ---- 主按钮（4.5）：on-brand 画在 brand 底上；hover 态换 brand-down 底 ----
     # 主按钮文字从前借道 --text，深色下没差别；浅色主题里 --text 变黑，于是
     # 单列 --on-brand。登记的是页面上真实存在的那一对——--text 已不画在品牌底上，

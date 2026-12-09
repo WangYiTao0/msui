@@ -105,22 +105,38 @@
    * 是半透明叠加层，已登记进 testing.NON_HEX_TOKENS。 */
   --row-selected: #18202e;
   --lock-bg: #222228;
-  --focus-ring: #60a5fa;
+  --focus-ring: #6eb0ff;
   --shadow-pop: rgba(0, 0, 0, 0.5);
   --flash: rgba(251, 191, 36, 0.32);
 
-  /* ---- Apple macOS 光学表面高光与双层环境阴影色层（已登记进 NON_HEX_TOKENS，浅色逐项覆写） ---- */
-  --surface-highlight: rgba(255, 255, 255, 0.07); /* 卡片/面板顶部 1px 镜面内高光 */
-  --shadow-key: rgba(0, 0, 0, 0.35); /* 卡片近距贴地阴影 */
-  --shadow-ambient: rgba(0, 0, 0, 0.20); /* 卡片远距环境弥散阴影 */
-  --shadow-hover-key: rgba(0, 0, 0, 0.52); /* 卡片悬停近距阴影 */
-  --shadow-hover-ambient: rgba(0, 0, 0, 0.32); /* 卡片悬停环境阴影 */
-  --focus-halo: rgba(110, 176, 255, 0.28); /* 输入框聚焦柔和光晕（同步 --info #6eb0ff） */
+  /* ---- Apple macOS 控件实色表面（分段滑块 / 浮钮 / 输入槽 / 表头，已入 BASE_TOKEN_PAIRS） ---- */
+  --seg-thumb: #32323a; /* 分段选择选中浮块底色 */
+  --btn-bg: #2a2a31; /* 次要浮钮底色 */
+  --btn-hover-bg: #33333c; /* 次要浮钮悬停底色 */
+  --input-bg: #17171b; /* 输入框微凹底色 */
+  --table-head: #1c1c20; /* 表格表头柔和底色 */
+
+  /* ---- Apple macOS 光学发丝边、表面高光与双层环境阴影色层（已登记进 NON_HEX_TOKENS，浅色逐项覆写） ---- */
+  --border-subtle: rgba(255, 255, 255, 0.09); /* 卡片/表格行/顶栏柔和光学发丝边 */
+  --border-btn: rgba(255, 255, 255, 0.13); /* 次要浮钮柔和触感描边 */
+  --surface-highlight: rgba(255, 255, 255, 0.10); /* 卡片/面板/浮钮顶部 1px 镜面内高光 */
+  --brand-highlight: rgba(255, 255, 255, 0.22); /* 主按钮/进度条顶部 1px 玻璃高光 */
+  --shadow-key: rgba(0, 0, 0, 0.42); /* 卡片/控件近距贴地阴影 */
+  --shadow-ambient: rgba(0, 0, 0, 0.30); /* 卡片远距环境弥散阴影 */
+  --shadow-hover-key: rgba(0, 0, 0, 0.58); /* 卡片悬停近距阴影 */
+  --shadow-hover-ambient: rgba(0, 0, 0, 0.38); /* 卡片悬停环境阴影 */
+  --brand-shadow-key: rgba(0, 0, 0, 0.42); /* 主按钮近距阴影 */
+  --brand-shadow-ambient: rgba(219, 2, 29, 0.28); /* 主按钮柔和品牌色漫反射阴影 */
+  --focus-halo: rgba(110, 176, 255, 0.28); /* 输入框聚焦柔和光晕（同步 --info / --focus-ring #6eb0ff） */
 
   /* ---- 组合光学阴影量值（非颜色字面量，自动跟随深浅双主题的色层 token 切换） ---- */
   --card-inner-glow: inset 0 1px 0 var(--surface-highlight);
-  --card-shadow: 0 1px 2px var(--shadow-key), 0 2px 6px var(--shadow-ambient);
-  --card-hover-shadow: 0 10px 24px -6px var(--shadow-hover-key), 0 3px 8px -2px var(--shadow-hover-ambient);
+  --card-shadow: 0 1px 3px var(--shadow-key), 0 6px 18px -4px var(--shadow-ambient);
+  --card-hover-shadow: 0 10px 26px -6px var(--shadow-hover-key), 0 4px 10px -2px var(--shadow-hover-ambient);
+  --btn-shadow: inset 0 1px 0 var(--surface-highlight), 0 1px 2px var(--shadow-key);
+  --brand-btn-shadow: inset 0 1px 0 var(--brand-highlight), 0 1px 2px var(--brand-shadow-key), 0 4px 12px -2px var(--brand-shadow-ambient);
+  --seg-thumb-shadow: inset 0 1px 0 var(--surface-highlight), 0 1px 3px var(--shadow-key), 0 2px 6px var(--shadow-ambient);
+  --input-shadow: inset 0 1px 2px var(--shadow-key);
 
   /* ---- 字号：展示型大读数 ----
    * 计数器、倒计时这类页面的主角数字：h1（18px）承载不了「一眼读数」，

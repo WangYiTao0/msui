@@ -91,11 +91,23 @@
   --shadow-pop: rgba(15, 23, 42, 0.14);
   --flash: rgba(245, 158, 11, 0.30);
 
-  /* ---- Apple macOS 浅色光学表面高光与双层环境阴影色层 ---- */
-  --surface-highlight: rgba(255, 255, 255, 0.95);
-  --shadow-key: rgba(15, 23, 42, 0.045);
-  --shadow-ambient: rgba(15, 23, 42, 0.025);
-  --shadow-hover-key: rgba(15, 23, 42, 0.10);
-  --shadow-hover-ambient: rgba(15, 23, 42, 0.05);
+  /* ---- Apple macOS 浅色控件实色表面 ---- */
+  --seg-thumb: #ffffff;
+  --btn-bg: #ffffff;
+  --btn-hover-bg: #f8f9fb;
+  --input-bg: #ffffff;
+  --table-head: #f7f8fa;
+
+  /* ---- Apple macOS 浅色光学发丝边、表面高光与双层环境阴影色层 ---- */
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-btn: rgba(15, 23, 42, 0.14);
+  --surface-highlight: rgba(255, 255, 255, 0.98);
+  --brand-highlight: rgba(255, 255, 255, 0.28);
+  --shadow-key: rgba(15, 23, 42, 0.065);
+  --shadow-ambient: rgba(15, 23, 42, 0.075);
+  --shadow-hover-key: rgba(15, 23, 42, 0.11);
+  --shadow-hover-ambient: rgba(15, 23, 42, 0.09);
+  --brand-shadow-key: rgba(15, 23, 42, 0.12);
+  --brand-shadow-ambient: rgba(219, 2, 29, 0.26);
   --focus-halo: rgba(0, 102, 204, 0.22);
 }

@@ -66,23 +66,24 @@ hr { border: 0; border-top: 1px solid var(--border); }
 ::-webkit-scrollbar-thumb { background: var(--border-hover); border: 2px solid var(--win); border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 
-/* ---- 按钮：裸 <button> 与 .btn 同一副长相 ---- */
+/* ---- 按钮：裸 <button> 与 .btn 同一副长相（Apple 原生浮钮质感） ---- */
 button, .btn {
-  font: inherit; font-size: 12px; padding: 5px 14px; border-radius: 7px;
+  font: inherit; font-size: 12px; font-weight: 500; padding: 6px 14px; border-radius: 8px;
   cursor: pointer;
-  border: 1px solid var(--border-hover); background: transparent;
-  color: var(--text-dim);
+  border: 1px solid var(--border-btn); background: var(--btn-bg);
+  color: var(--text);
+  box-shadow: var(--btn-shadow);
   transition: color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out),
               border-color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out),
               box-shadow var(--motion-fast) var(--ease-out);
 }
-button:hover, .btn:hover { color: var(--text); background: var(--wash); }
+button:hover, .btn:hover { color: var(--text); background: var(--btn-hover-bg); border-color: var(--border-hover); }
 button:active, .btn:active { transform: scale(.96); }
 button:disabled, .btn:disabled {
-  cursor: default; opacity: .5; transform: none;
+  cursor: default; opacity: .5; transform: none; box-shadow: none;
 }
 button:disabled:hover, .btn:disabled:hover {
-  color: var(--text-dim); background: transparent;
+  color: var(--text); background: var(--btn-bg); border-color: var(--border-btn);
 }
 /* ---- 忙碌态（0.14.0 起）：调 Python 期间给触发按钮写 aria-busy="true" ----
    光标转圈、文字前加一个 currentColor 的小圆圈在转；应答回来把属性去掉。
@@ -103,10 +104,10 @@ button[aria-busy="true"]:not(.icon):not(.switch)::before, .btn[aria-busy="true"]
 button.primary, .btn.primary {
   background: var(--brand); border-color: var(--brand);
   color: var(--on-brand); font-weight: 600;
-  box-shadow: var(--card-inner-glow), var(--card-shadow);
+  box-shadow: var(--brand-btn-shadow);
 }
-button.primary:hover, .btn.primary:hover { background: var(--brand-down); }
-button.primary:disabled:hover, .btn.primary:disabled:hover { background: var(--brand); color: var(--on-brand); }
+button.primary:hover, .btn.primary:hover { background: var(--brand-down); border-color: var(--brand-down); }
+button.primary:disabled:hover, .btn.primary:disabled:hover { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
 
 /* ---- 点的东西不可选（票 #27） ----
    msui.shell.run 默认 text_select=True：页面文字（日志、告警、表格）能选中复制。
@@ -130,13 +131,14 @@ button, .btn, .seg, .pill, .chip, .switch, label { -webkit-user-select: none; us
 input, textarea, select, .input {
   font: inherit; font-size: 13px; color: var(--text);
   padding: 7px 12px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: var(--input-shadow);
   outline: 0; accent-color: var(--brand);
   transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 input:focus, textarea:focus, select:focus, .input:focus-within {
-  border-color: var(--border-hover);
-  box-shadow: 0 0 0 3px var(--focus-halo);
+  border-color: var(--focus-ring);
+  box-shadow: var(--input-shadow), 0 0 0 3px var(--focus-halo);
 }
 input:disabled, textarea:disabled, select:disabled {
   color: var(--muted); background: var(--win); border-color: var(--border);
@@ -224,11 +226,15 @@ input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="
 progress {
   appearance: none; -webkit-appearance: none;
   display: block; width: 100%; height: 8px;
-  border: 1px solid var(--border); border-radius: 7px; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
   background: var(--track);
+  box-shadow: var(--input-shadow);
 }
 progress::-webkit-progress-bar { background: var(--track); }
-progress::-webkit-progress-value { background: var(--brand); border-radius: 7px; }
+progress::-webkit-progress-value {
+  background: var(--brand); border-radius: 8px;
+  box-shadow: inset 0 1px 0 var(--brand-highlight);
+}
 
 progress:not([value]) {
   background-image: linear-gradient(90deg, var(--track), var(--brand), var(--track));
@@ -254,20 +260,20 @@ table {
   font-size: 13px;
 }
 th {
-  text-align: left; padding: 8px 12px;
-  font-size: 11px; font-weight: 600; letter-spacing: .08em;
-  color: var(--muted);
-  border-bottom: 1px solid var(--border);
+  text-align: left; padding: 9px 12px;
+  font-size: 11px; font-weight: 600; letter-spacing: .06em;
+  color: var(--muted); background: var(--table-head);
+  border-bottom: 1px solid var(--border-subtle);
 }
 td {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 tbody tr:hover { background: var(--card-hover); }
 
 /* ---- 卡片 ---- */
 .card {
-  border: 1px solid var(--border); background: var(--card); border-radius: 10px;
+  border: 1px solid var(--border-subtle); background: var(--card); border-radius: 14px;
   padding: var(--space-4);
   box-shadow: var(--card-inner-glow), var(--card-shadow);
   transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out),
@@ -311,7 +317,7 @@ dialog {
   color: var(--text);
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 14px;
   padding: var(--space-4);
   box-shadow: var(--card-inner-glow), var(--card-hover-shadow);
 }
@@ -361,13 +367,14 @@ dialog > * + * { margin-top: var(--space-3); }
 /* 错误条里的行内按钮（典型是「重试」）：跟着条子一起染，不然一个灰按钮贴在
    红条子上像是别的东西掉进来了。特异性 (0,2,1) 压过通用按钮的 hover。 */
 .notice.error button, .notice.error .btn {
-  border-color: var(--error-strip-border); color: var(--error);
+  border-color: var(--error-strip-border); background: transparent;
+  color: var(--error); box-shadow: none;
 }
 .notice.error button:hover, .notice.error .btn:hover {
-  background: var(--error-wash); color: var(--error);
+  background: var(--error-wash); border-color: var(--error-strip-border); color: var(--error);
 }
 .notice.error button:disabled:hover, .notice.error .btn:disabled:hover {
-  background: transparent; color: var(--error);
+  background: transparent; border-color: var(--error-strip-border); color: var(--error);
 }
 
 /* ---- 定高滚动日志区：<pre class="log"> ----
@@ -428,19 +435,20 @@ dialog > * + * { margin-top: var(--space-3); }
    能用（新类名，旧页面命中不到）。 */
 .seg {
   display: inline-flex; flex-shrink: 0; gap: 2px; padding: 3px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  background: var(--track); border: 0; border-radius: 10px;
+  box-shadow: var(--input-shadow);
 }
 .seg button {
-  border: 0; background: none; color: var(--text-dim);
-  padding: 4px 14px; border-radius: 6px;
+  border: 0; background: none; box-shadow: none; color: var(--text-dim);
+  padding: 5px 14px; border-radius: 7px; font-weight: 500;
 }
-.seg button:hover { color: var(--text); }
+.seg button:hover { color: var(--text); background: none; }
 .seg button:disabled:hover { color: var(--text-dim); background: none; }
 .seg button.on {
-  background: var(--wash); color: var(--text); font-weight: 600;
-  box-shadow: var(--card-inner-glow), var(--card-shadow);
+  background: var(--seg-thumb); color: var(--text); font-weight: 600;
+  box-shadow: var(--seg-thumb-shadow);
 }
-.seg button.on:disabled:hover { color: var(--text); background: var(--wash); }
+.seg button.on:disabled:hover { color: var(--text); background: var(--seg-thumb); }
 
 /* ---- 极简下划线 Tab .tabs / .tab（Apple 原生质感，无外框、无死黑块） ----
    `<div class="tabs" role="tablist"><button class="tab on" role="tab" aria-selected="true">
@@ -454,7 +462,7 @@ dialog > * + * { margin-top: var(--space-3); }
 .tabs > * + * { margin-top: 0; }
 .tab {
   position: relative;
-  border: 0; border-radius: 0; background: transparent;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none;
   padding: var(--space-2) 2px;
   margin-bottom: -1px;
   border-bottom: 2px solid transparent;
@@ -525,14 +533,17 @@ dialog > * + * { margin-top: var(--space-3); }
    要更高（占满主区）就覆写 max-height，别在这里写死一个「刚好合某一扇窗」的数。 */
 .grid {
   overflow: auto; max-height: 46vh;
-  border: 1px solid var(--border); border-radius: 10px;
+  border: 1px solid var(--border-subtle); border-radius: 14px;
   background: var(--card);
   box-shadow: var(--card-inner-glow), var(--card-shadow);
+}
+.card > .grid {
+  border: 0; border-radius: 10px; box-shadow: none;
 }
 .grid table { font-size: 12px; }
 .grid th {
   position: sticky; top: 0; z-index: 1;
-  background: var(--card); white-space: nowrap;
+  background: var(--table-head); white-space: nowrap;
 }
 .grid td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .grid tr:last-child td { border-bottom: 0; }
@@ -652,7 +663,7 @@ button.icon > svg { display: block; margin: auto; width: 16px; height: 16px; }
 button.switch {
   position: relative; flex-shrink: 0; vertical-align: middle;
   width: 34px; height: 20px; padding: 0; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--track);
+  border: 1px solid var(--border); background: var(--track); box-shadow: none;
   transition: background var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out;
 }
 button.switch::after {
@@ -721,7 +732,7 @@ button.switch[aria-checked="true"]::after {
    - `.step.cur .num i` 与 `.step.done .num i` 同分 (0,3,1)，**完成态写在后面**
      取胜：既完成又是当前的那一步编号保持实心（有测试盯着顺序）。 */
 .step {
-  position: relative; padding: 10px 12px; border-radius: 10px;
+  position: relative; padding: 12px 14px; border-radius: 12px;
   border: 1px solid transparent;
   transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out),
               box-shadow var(--motion-fast) var(--ease-out);
@@ -737,11 +748,14 @@ button.switch[aria-checked="true"]::after {
   transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
 .step.cur {
-  background: var(--card); border-color: var(--border);
+  background: var(--card); border-color: var(--border-subtle);
   box-shadow: var(--card-inner-glow), var(--card-shadow);
 }
 .step.cur .num i { border-color: var(--brand); color: var(--text); }
-.step.done .num i { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.step.done .num i {
+  border-color: var(--brand); background: var(--brand); color: var(--on-brand);
+  box-shadow: var(--brand-btn-shadow);
+}
 .step.done .num i::selection { background: var(--on-brand); color: var(--brand); }
 .step .title {
   display: flex; align-items: center; gap: var(--space-2);
@@ -795,11 +809,11 @@ button.switch[aria-checked="true"]::after {
    卡片里再套一排读数卡时格子不会高低不齐。 */
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
 .kpis > * + * { margin-top: 0; }
-.kpi { min-width: 0; padding: var(--space-3) 14px; }
+.kpi { min-width: 0; padding: var(--space-4); }
 .kpi .lbl { font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--muted); }
 .kpi .val {
-  margin-top: var(--space-1);
-  font-size: 26px; font-weight: 600; letter-spacing: .01em; line-height: 1.1;
+  margin-top: var(--space-2);
+  font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1;
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--text);
 }
 .kpi .val small { margin-left: var(--space-1); font-size: 12px; font-weight: 500; color: var(--muted); }
@@ -899,6 +913,7 @@ body.app [hidden] { display: none !important; }
 body.app .top {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4);
   padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 /* 底部状态栏：`<footer class="status"><span>v1.2.0</span><span>数据目录 …</span>
@@ -955,7 +970,7 @@ body.app .pane {
 
 /* ---- 幽灵按钮 & 危险按钮 ---- */
 button.ghost, .btn.ghost {
-  border-color: transparent; background: transparent; color: var(--text-dim);
+  border-color: transparent; background: transparent; color: var(--text-dim); box-shadow: none;
 }
 button.ghost:hover, .btn.ghost:hover {
   border-color: transparent; background: var(--wash); color: var(--text);
@@ -965,7 +980,7 @@ button.ghost:disabled:hover, .btn.ghost:disabled:hover {
 }
 button.danger, .btn.danger {
   border-color: var(--error-strip-border); background: var(--error-bg);
-  color: var(--error); font-weight: 600;
+  color: var(--error); font-weight: 600; box-shadow: none;
 }
 button.danger:hover, .btn.danger:hover {
   border-color: var(--error-strip-border); background: var(--error-wash); color: var(--error);
@@ -1142,7 +1157,7 @@ dialog.drawer > * + * { margin-top: 0; }
 }
 .menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
 .menu-item {
-  width: 100%; border: 0; border-radius: 6px; background: transparent;
+  width: 100%; border: 0; border-radius: 6px; background: transparent; box-shadow: none;
   padding: 6px 10px; font-size: 12px; text-align: left; color: var(--text-dim);
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
   transform: none;
@@ -1317,12 +1332,38 @@ body.app .bulk-bar.floating { bottom: calc(var(--space-5) + 28px); }
 .app-version {
   display: inline-flex;
   align-items: center;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
   color: var(--muted);
-  background: var(--card);
-  font-size: inherit;
+  background: var(--wash);
+  font-size: 11px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* ---- Squircle 应用图标原语（Apple 25% 圆角方 + 顶部 1px 高光 + 细腻投影） ---- */
+.app-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(155deg, var(--card-hover), var(--card));
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
+  box-shadow: var(--card-inner-glow), var(--card-shadow);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.app-icon > svg { width: 18px; height: 18px; display: block; }
+.app-icon.sm { width: 28px; height: 28px; border-radius: 7px; }
+.app-icon.sm > svg { width: 16px; height: 16px; }
+.app-icon--brand {
+  background: linear-gradient(155deg, var(--brand), var(--brand-down));
+  border-color: var(--brand);
+  color: var(--on-brand);
+  box-shadow: var(--brand-btn-shadow);
 }

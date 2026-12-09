@@ -23,16 +23,18 @@
 
 ---
 
-## 2. 1px 光学发丝边框、顶部内高光与双层环境阴影
+## 2. 光学发丝边框、顶部内高光、双层环境阴影与原生控件质感
 
-告别生硬的平铺灰边框，所有浮起表面统一采用**光学三件套**：
+告别生硬的平铺灰线框，所有浮起表面与交互控件统一采用**苹果光学层次**：
 
-1. **1px 柔和发丝描边**：`--border`（浅色 `#c3c8d4` / 深色 `#383942`）在保持克制视觉重量的同时，对 `--card`、`--win`、`--side`、`--track` 均满足分隔线对比度 `>= 1.3:1`。
-2. **顶部 1px 镜面内高光**：`--card-inner-glow`（`inset 0 1px 0 var(--surface-highlight)`）模拟顶部柔和漫反射，深色下为 `rgba(255, 255, 255, 0.07)`、浅色下为 `rgba(255, 255, 255, 0.95)`。
-3. **双层环境阴影**：
-   - 静态浮卡：`--card-shadow`（近距贴地投影 `--shadow-key` + 远距弥散投影 `--shadow-ambient`）
-   - 悬停/弹层：`--card-hover-shadow`（`--shadow-hover-key` + `--shadow-hover-ambient`）
-   - 聚焦光晕：输入框/搜索框获焦时叠加 `0 0 0 3px var(--focus-halo)`（Apple 蓝柔和光环）。
+1. **光学发丝描边**：结构分隔线（侧栏、状态栏、进度条、开关）使用 `--border`（浅色 `#c3c8d4` / 深色 `#383942`，对四边均满足 `>= 1.3:1`）；卡片、表行与顶栏使用更轻盈的 `--border-subtle`；次要浮钮使用 `--border-btn`。
+2. **顶部 1px 镜面内高光**：`--card-inner-glow`（`inset 0 1px 0 var(--surface-highlight)`）模拟顶部柔和漫反射，深色下为 `rgba(255, 255, 255, 0.10)`、浅色下为 `rgba(255, 255, 255, 0.98)`；主按钮与进度条填充叠加 `--brand-highlight`。
+3. **双层环境阴影与圆角体系**：
+   - 浮卡（`.card`、`dialog`、独立 `.grid`）：`14px` 温润圆角 + `--card-shadow`（近距贴地投影 `--shadow-key` + 远距弥散投影 `--shadow-ambient`），嵌在 `.card` 内的 `.grid` 自动去外框与阴影，杜绝「框套框」；表头统一走柔和底色 `--table-head`。
+   - 悬停/弹层：`--card-hover-shadow`（`--shadow-hover-key` + `--shadow-hover-ambient`）。
+   - 分段控制（`.seg`）：Apple macOS 凹槽滑块风格——无外框柔和凹槽底（`--track` + `--input-shadow`，`10px` 圆角），未选中项透明，选中项为实色浮块（`--seg-thumb` + `--seg-thumb-shadow`，`7px` 圆角）。
+   - 原生浮钮与主按钮：次要按钮采用实体浮钮底（`--btn-bg` + `--btn-shadow`，`8px` 圆角）；主按钮保持品牌红底 `--brand` + `--brand-btn-shadow`（顶部高光 + 品牌色柔和投影）。
+   - 输入框与聚焦光晕：`--input-bg` + `--input-shadow`，获焦时描边切至 `--focus-ring`（深色统一为 `#6eb0ff`）并叠加 `0 0 0 3px var(--focus-halo)`。
 
 > 消费者自定义浮卡或面板时，直接组合 `box-shadow: var(--card-inner-glow), var(--card-shadow);`，不要手写 `rgba(...)` 阴影字面量。
 
@@ -71,7 +73,15 @@
   - `h1`：`20px`、`font-weight: 600`、`letter-spacing: -0.02em`、`text-wrap: balance`
   - `h2`：`15px`、`font-weight: 600`、`letter-spacing: -0.015em`、`text-wrap: balance`
   - 正文 `p`：`line-height: 1.6`、`text-wrap: pretty`，应用式主区限行长 `--measure: 72ch`。
-- **Squircle 图标建议**：小程序应用图标（`assets/make_icon.py`）与卡片主图标推荐使用柔和圆角方（Squircle 比例，圆角约占边长的 22%–26%）配合克制单色或 155° 微渐变底板 + 居中白色简笔矢量符号；工具栏操作图标一律使用内联 SVG + `currentColor`，禁止使用易缺字的 Unicode 符号。
+- **Squircle 应用图标原语（`.app-icon` / `.app-icon--brand` / `.app-icon.sm`）**：`base.css` 内置 32×32（`border-radius: 8px`，25% Squircle 比例）与 28×28（`.sm`，`7px`）圆角方图标壳，自带 `155°` 微渐变底板、1px 顶部高光与细腻投影；工具栏操作图标一律使用内联 SVG + `currentColor`，禁止使用易缺字的 Unicode 符号。
+
+```html
+<span class="app-icon app-icon--brand" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <rect x="4" y="4" width="16" height="16" rx="3"/>
+  </svg>
+</span>
+```
 
 ---
 
