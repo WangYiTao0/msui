@@ -106,6 +106,46 @@ def test_skeleton_and_enhanced_empty_rules_exist():
     assert ".empty .empty-actions" in BASE_CSS
 
 
+def test_tabs_and_tab_rules_use_tokens_without_hardcoded_colors():
+    """极简下划线 Tab（.tabs / .tab）必须在通用 button 之后、全走 token、零硬编码色值。"""
+    base_btn_pos = _rule_pos("button, .btn")
+    assert _rule_pos(".tab") > base_btn_pos, ".tab 必须写在通用 button 规则之后以清掉边框与底色"
+
+    tabs_block = _rule_block(".tabs")
+    assert "display: flex" in tabs_block
+    assert "border-bottom: 1px solid var(--border)" in tabs_block
+
+    tab_block = _rule_block(".tab")
+    assert "background: transparent" in tab_block
+    assert "color: var(--text-dim)" in tab_block
+    assert "border-bottom: 2px solid transparent" in tab_block
+
+    active_block = _rule_block('.tab.on, .tab[aria-selected="true"]')
+    assert "color: var(--text)" in active_block
+    assert "border-bottom-color: var(--brand)" in active_block
+
+    hover_block = _rule_block(".tab:hover")
+    assert "color: var(--text)" in hover_block
+
+    disabled_hover_block = _rule_block(".tab:disabled:hover")
+    assert "color: var(--text-dim)" in disabled_hover_block
+
+    count_block = _rule_block(".tab .n")
+    assert "color: var(--muted)" in count_block
+    assert "tabular-nums" in count_block
+
+    for block in (
+        tabs_block,
+        tab_block,
+        active_block,
+        hover_block,
+        disabled_hover_block,
+        count_block,
+    ):
+        assert not gate.HEX_LITERAL_RE.findall(block)
+        assert "rgb(" not in block and "rgba(" not in block
+
+
 def test_ui_js_lands_with_banner_and_passes_a11y_and_hex_gates(tmp_path):
     serve = resources.copy_assets(tmp_path)
     landed = serve / "ui.js"

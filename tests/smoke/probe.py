@@ -91,7 +91,7 @@ for _stream in (sys.stdout, sys.stderr):
 # 期望读数——来源见注释；getComputedStyle 的色值序列化按 CSSOM 规范是
 # "rgb(r, g, b)"，这里同时容忍 "rgba(r, g, b, 1)" 写法（去空白后比较）。
 EXPECTED_BODY_BG = "#141417"  # tokens.css --win，经 base.css `body { background: var(--win) }`
-EXPECTED_LINK_COLOR = "#60a5fa"  # tokens.css --info，经 base.css `a { color: var(--info) }`
+EXPECTED_LINK_COLOR = "#6eb0ff"  # tokens.css --info，经 base.css `a { color: var(--info) }`
 EXPECTED_CONTROL_COLOR = "rgb(7, 130, 89)"  # 对照组 same.css 直写
 
 results: dict[str, object] = {

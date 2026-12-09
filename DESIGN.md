@@ -14,7 +14,7 @@
 | 侧栏 | `--side` | `#eceef2` | `#18181c` | 应用式左栏 `body.app .rail` |
 | 主画布 | `--win` | `#f5f5f7` | `#141417` | 窗口底 `html/body`、主区 `.pane`、滚动日志底 |
 | 浮起卡片 | `--card` | `#ffffff` | `#202024` | `.card`、`.grid`、`dialog`、当前步骤卡 `.step.cur` |
-| 悬停卡片 | `--card-hover` | `#fafafc` | `#26262b` | 卡片/表格行悬停态 |
+| 悬停卡片 | `--card-hover` | `#f3f3f6` | `#26262b` | 卡片/表格行悬停态 |
 
 **双主题独立调校纪律**：
 - 品牌三色（`--brand: #db021d`、`--brand-down: #b8021a`、`--on-brand`）跨主题保持统一辨识度，红底上永远是浅色字。

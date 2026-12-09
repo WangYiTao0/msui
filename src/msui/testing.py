@@ -399,6 +399,9 @@ BASE_TOKEN_PAIRS: tuple[TokenPair, ...] = (
     TokenPair("状态色 info 文字/链接（win 底）", "info", "win", TEXT_MINIMUM),
     TokenPair("状态色 ok 文字（win 底）", "ok", "win", TEXT_MINIMUM),
     TokenPair("状态色 error 文字（win 底）", "error", "win", TEXT_MINIMUM),
+    # ---- 正文（4.5）：side 底（应用式左栏 .rail） ----
+    TokenPair("主文字 text（side 底）", "text", "side", TEXT_MINIMUM),
+    TokenPair("次要文字 text-dim（side 底）", "text-dim", "side", TEXT_MINIMUM),
     # ---- 主按钮（4.5）：on-brand 画在 brand 底上；hover 态换 brand-down 底 ----
     # 主按钮文字从前借道 --text，深色下没差别；浅色主题里 --text 变黑，于是
     # 单列 --on-brand。登记的是页面上真实存在的那一对——--text 已不画在品牌底上，
@@ -453,15 +456,18 @@ BASE_TOKEN_PAIRS: tuple[TokenPair, ...] = (
     TokenPair("弱化文字 muted（card 底）", "muted", "card", DISABLED_MINIMUM),
     TokenPair("弱化文字 muted（card-hover 底）", "muted", "card-hover", DISABLED_MINIMUM),
     TokenPair("弱化文字 muted（win 底）", "muted", "win", DISABLED_MINIMUM),
+    TokenPair("弱化文字 muted（side 底）", "muted", "side", DISABLED_MINIMUM),
     # ---- 分隔线（1.3）：纯装饰，只要求还看得见 ----
     TokenPair("分隔线 border（card 底）", "border", "card", SEPARATOR_MINIMUM),
     TokenPair("分隔线 border（win 底）", "border", "win", SEPARATOR_MINIMUM),
-    # 进度条的描边：凹陷式轨道自己陷进底色里（对 card 只有 1.13:1，够不到这一
+    TokenPair("分隔线 border（side 底）", "border", "side", SEPARATOR_MINIMUM),
+    # 进度条的描边：凹陷式轨道自己陷进底色里（对 card 只有 1.21:1，够不到这一
     # 档），「这里有一条槽」改由这圈 1px --border 画出来。它两边各挨一种颜色，
     # 所以两边都要登记：外侧对卡片那条就是上面那一条，内侧对轨道是下面这条。
     TokenPair("进度条描边 border（track 底）", "border", "track", SEPARATOR_MINIMUM),
     TokenPair("分隔线 border-hover（card-hover 底）", "border-hover", "card-hover", SEPARATOR_MINIMUM),
     TokenPair("分隔线 border-hover（win 底）", "border-hover", "win", SEPARATOR_MINIMUM),
+    TokenPair("分隔线 border-hover（side 底）", "border-hover", "side", SEPARATOR_MINIMUM),
     # 筛选片当前项、搜索框获焦、开关关态悬停：--border-hover 这圈边直接画在
     # 卡片底上（不是 card-hover），开关的那圈内侧还挨着凹陷槽 --track。
     TokenPair("分隔线 border-hover（card 底）", "border-hover", "card", SEPARATOR_MINIMUM),
