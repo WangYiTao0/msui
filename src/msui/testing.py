@@ -200,6 +200,17 @@ NON_HEX_TOKENS = frozenset(
         "motion-stagger",  # 动效节奏：进场错峰间隔
         "motion-loop",  # 动效节奏：持续动画一圈
         "ease-enter",  # 动效节奏：进场缓动曲线
+        "ease-out",  # 动效节奏：Apple 物理阻尼退出曲线
+        "ease-spring",  # 动效节奏：轻量弹性回弹曲线
+        "surface-highlight",  # 卡片/面板顶部 1px 光学内高光（半透明）
+        "shadow-key",  # 卡片近距贴地阴影（半透明）
+        "shadow-ambient",  # 卡片远距环境弥散阴影（半透明）
+        "shadow-hover-key",  # 卡片悬停近距阴影（半透明）
+        "shadow-hover-ambient",  # 卡片悬停环境阴影（半透明）
+        "focus-halo",  # 输入框聚焦柔和光晕（半透明）
+        "card-inner-glow",  # 组合光学顶部内高光（量值）
+        "card-shadow",  # 组合双层环境阴影（量值）
+        "card-hover-shadow",  # 组合悬停双层阴影（量值）
         "error-bg",  # error 系半透明底
         "error-strip-border",  # error 系半透明边框
         "error-wash",  # error 系 hover 提亮罩

@@ -3,7 +3,7 @@
 小程序共享 UI 运行时与样式（pywebview + WebView2）：WebView2 检测引导、一行开窗、
 共享 tokens/base 样式与样式闸门、js_api 桥通用件、自带 PyInstaller hook。
 
-设计与切票见 spec：[WangYiTao0/MSLaunchpad#107](https://github.com/WangYiTao0/MSLaunchpad/issues/107)。
+设计规范（Apple macOS 原生质感视觉准则、三层表面、光学阴影、极简下划线 Tab 与反模式）见 [DESIGN.md](DESIGN.md)；历史设计与切票见 spec：[WangYiTao0/MSLaunchpad#107](https://github.com/WangYiTao0/MSLaunchpad/issues/107)。
 
 本 README 就是消费者契约：下面五件事按顺序做，一个新的小程序仓从零到跑起来。
 所有代码块与 `examples/minimal/` 里的完整示例一字一致（有测试盯着不许漂移），
@@ -2561,6 +2561,15 @@ class Api:
     .sticky-left / .sticky-right、勾选行 tr.checked / 锁定行 tr.locked、批量操作条
     .bulk-bar（收放靠 hidden，不写 display）、骨架屏 .skeleton 与增强空态
     .empty.compact / .empty-actions。
+25. 视觉设计准则（见仓库根目录 DESIGN.md，与总程序主壳同源对齐）：
+    遵循 Apple macOS 原生质感——三层表面明度阶梯（侧栏 --side / 画布 --win /
+    浮卡 --card）、1px 光学发丝边框 + 顶部内高光（--card-inner-glow）+ 双层环境
+    阴影（--card-shadow / --card-hover-shadow）、物理阻尼曲线（--ease-out /
+    --ease-spring，严禁手写字面 ms）。视图/分类切换优先用极简下划线 Tab
+    （.tabs / .tab，当前项 .on 或 aria-selected="true"，计数 <span class="n">，
+    2px 品牌红底线贴齐分隔线，无外框、无死黑块）；轻量状态优先用 .dot 微圆点，
+    拒绝满屏堆叠徽章；数值与计数走 tabular-nums。严禁 AI 紫蓝渐变、框套框实心黑块
+    与硬编码色值绕过 var(--token)。
 ```
 
 ## 发布（维护者）

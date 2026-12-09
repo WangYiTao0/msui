@@ -43,21 +43,22 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  /* ---- 底色 ---- */
-  --bg: #e6e6ea;
-  --win: #f6f6f7;
+  /* ---- 底色：Apple 霜白画布 + 霜感冷灰侧栏 + 纯白浮卡 ---- */
+  --bg: #e4e7ee;
+  --win: #f5f5f7;
+  --side: #eceef2;
   --card: #ffffff;
-  --card-hover: #f3f3f5;
-  --track: #e4e4e8; /* 凹陷槽：比卡片暗一档，描边 --border 负责画出边界（同深色） */
+  --card-hover: #fafafc;
+  --track: #e4e6ec; /* 凹陷槽：比卡片暗一档，描边 --border 负责画出边界（同深色） */
 
-  /* ---- 边框 ---- */
-  --border: #c6c6cc;
-  --border-hover: #b8b8c0;
+  /* ---- 边框：1px 柔和发丝描边，对 --card / --win / --side / --track 均 >= 1.3:1 ---- */
+  --border: #c3c8d4;
+  --border-hover: #9ca4b3;
 
   /* ---- 文字 ---- */
-  --text: #18181b;
-  --text-dim: #4a4a53;
-  --muted: #5d5d68;
+  --text: #1d1d1f;
+  --text-dim: #515154;
+  --muted: #5d5d66;
 
   /* ---- 品牌色：与深色同值；品牌底上的字仍是白的 ---- */
   --brand: #db021d;
@@ -65,28 +66,36 @@
   --on-brand: #ffffff;
 
   /* ---- 状态色：深一档（含单层及多层半透明晕染叠底均严格 >= 4.5） ---- */
-  --warn: #9a4507;
-  --info: #1d4ed8;
-  --ok: #126d34;
+  --warn: #8a4d00;
+  --info: #005ec2;
+  --ok: #116b32;
   --error: #ae1919;
   --error-bg: rgba(174, 25, 25, 0.08);
   --error-strip-border: rgba(174, 25, 25, 0.30);
   --error-wash: rgba(174, 25, 25, 0.12);
 
   /* ---- 半透明晕染 ---- */
-  --warn-bg: rgba(154, 69, 7, 0.10);
-  --info-bg: rgba(29, 78, 216, 0.10);
-  --ok-bg: rgba(18, 109, 52, 0.10);
-  --brand-tint: rgba(219, 2, 29, 0.10);
+  --warn-bg: rgba(138, 77, 0, 0.10);
+  --info-bg: rgba(0, 94, 194, 0.09);
+  --ok-bg: rgba(17, 107, 50, 0.10);
+  --brand-tint: rgba(219, 2, 29, 0.09);
   --brand-tint-weak: rgba(219, 2, 29, 0.04);
   --brand-tint-border: rgba(219, 2, 29, 0.30);
-  --wash: rgba(0, 0, 0, 0.05);
-  --scrim: rgba(24, 24, 27, 0.45);
+  --wash: rgba(0, 0, 0, 0.045);
+  --scrim: rgba(29, 29, 31, 0.45);
 
   /* ---- 表格行态 / 焦点环 / 浮层阴影 / 改动闪烁（0.15.0 起） ---- */
   --row-selected: #eaf1fe;
-  --lock-bg: #f0f0f3;
-  --focus-ring: #1d4ed8;
-  --shadow-pop: rgba(24, 24, 27, 0.14);
+  --lock-bg: #eceef2;
+  --focus-ring: #0066cc;
+  --shadow-pop: rgba(15, 23, 42, 0.14);
   --flash: rgba(245, 158, 11, 0.30);
+
+  /* ---- Apple macOS 浅色光学表面高光与双层环境阴影色层 ---- */
+  --surface-highlight: rgba(255, 255, 255, 0.95);
+  --shadow-key: rgba(15, 23, 42, 0.045);
+  --shadow-ambient: rgba(15, 23, 42, 0.025);
+  --shadow-hover-key: rgba(15, 23, 42, 0.10);
+  --shadow-hover-ambient: rgba(15, 23, 42, 0.05);
+  --focus-halo: rgba(0, 102, 204, 0.22);
 }

@@ -24,11 +24,12 @@
   /* 原生控件（下拉列表、日期框、复选框、滚动条）按深色画；浅色那份在 tokens-light.css 里写 light。 */
   color-scheme: dark;
 
-  /* ---- 底色 ---- */
+  /* ---- 底色：Apple macOS 原生质感深色三层明度（侧栏 --side / 画布 --win / 浮卡 --card） ---- */
   --bg: #0b0b0d; /* 舞台/桌面背景，窗口外的那一圈 */
   --win: #141417; /* 窗口本体底色 */
-  --card: #1a1a1f; /* 卡片底色 */
-  --card-hover: #1f1f25; /* 卡片 hover 底色 */
+  --side: #18181c; /* 侧栏底色（应用式左栏 .rail）：介于窗底与浮卡之间 */
+  --card: #202024; /* 卡片底色：炭黑浮卡 */
+  --card-hover: #26262b; /* 卡片 hover 底色 */
   /* 进度条轨道：**凹陷底**，实色，正常参与对比度断言（不在非 hex 白名单里）。
    * 它曾经是 `rgba(255,255,255,0.09)` 的提亮罩——罩在卡片上、比卡片更亮。那样
    * 的轨道紧挨着 --brand 填充只有 2.56:1，过不了控件档 3.0：「填充到哪儿了」
@@ -48,42 +49,41 @@
    * 别只盯着轨道——只看轨道会放过真正先出问题的那一对。 */
   --track: #0b0b0d;
 
-  /* ---- 边框：纯装饰的分隔线（取值理由见文件头） ---- */
-  --border: #303035;
-  --border-hover: #3f3f46; /* hover 态边框；与它同时切换的通常还有 --card-hover */
+  /* ---- 边框：1px 光学发丝描边（SEPARATOR 档，对 --card / --win / --side / --track 均 >= 1.3:1） ---- */
+  --border: #383942;
+  --border-hover: #4e505e; /* hover 态边框；与它同时切换的通常还有 --card-hover */
 
   /* ---- 文字 ---- */
-  --text: #f4f4f5; /* 主文字：标题、条目名 */
-  --text-dim: #b8b8c2; /* 次要文字：说明行、按钮次要文案 */
-  --muted: #9f9faa; /* 弱化文字：版本号、占位符、状态栏（含 tr.sel 与双层半透明叠底均严格 >= 4.5:1） */
+  --text: #f5f5f7; /* 主文字：标题、条目名 */
+  --text-dim: #aeaeb2; /* 次要文字：说明行、按钮次要文案 */
+  --muted: #a3a3ae; /* 弱化文字：版本号、占位符、状态栏（含 tr.sel 与双层半透明叠底均严格 >= 4.5:1） */
 
   /* ---- 品牌色：默认红，只用于品牌/主按钮，绝不用于错误 ---- */
   --brand: #db021d;
   --brand-down: #b8021a; /* 主按钮 active/hover 态的深一档 */
   /* 画在 --brand / --brand-down 上的文字（主按钮文案、品牌色圆点里的数字）。
-   * 深色下与 --text 同值——主按钮外观与它借道 --text 的那些版本一个像素不差；
    * 单列出来是因为浅色主题（tokens-light.css）里 --text 变黑，品牌红底上的字
    * 却必须还是白的，借道 --text 就成了红底黑字。登记在 testing 的文字档。 */
-  --on-brand: #f4f4f5;
+  --on-brand: #f5f5f7;
 
   /* ---- 状态色 ---- */
   --warn: #fbbf24; /* 黄：有新版 / 需要注意 */
-  --info: #60a5fa; /* 蓝：未安装 / 需要联网 / 进行中 */
+  --info: #6eb0ff; /* 蓝：未安装 / 需要联网 / 进行中（含 tr.sel 多层叠底 >= 4.5:1） */
   --ok: #86efac; /* 绿：已是最新 / 成功 */
-  --error: #fda0a0; /* 鲑鱼红：失败 —— 与 --brand 是两个变量，永不共用（含 tr.sel / card-hover 多层叠底均严格 >= 4.5:1） */
+  --error: #ffabab; /* 鲑鱼红：失败 —— 与 --brand 是两个变量，永不共用（含 tr.sel / card-hover 多层叠底均严格 >= 4.5:1） */
   /* 错误内联条的底色：半透明晕染，不是纯色块，所以不是 `#rrggbb`。
    * 它不承担「看得清」的职责 —— 那由画在它上面的 `--error` 实色文字承担，
    * 后者已按文字档校过对比度。 */
-  --error-bg: rgba(253, 160, 160, 0.1);
+  --error-bg: rgba(255, 171, 171, 0.10);
   /* 错误内联条的边框与重试按钮 hover 罩：与 --error-bg 同一性质的半透明
    * 晕染，同样不承担「看得清」的职责。 */
-  --error-strip-border: rgba(253, 160, 160, 0.25); /* 内联错误条 / 重试按钮边框 */
-  --error-wash: rgba(253, 160, 160, 0.15); /* 重试按钮 hover 提亮罩 */
+  --error-strip-border: rgba(255, 171, 171, 0.25); /* 内联错误条 / 重试按钮边框 */
+  --error-wash: rgba(255, 171, 171, 0.14); /* 重试按钮 hover 提亮罩 */
 
   /* ---- 半透明晕染：与 --error-bg 同一性质，全是底色晕染，真正承载
    * 「看得清」职责的是画在它上面的实色文字。 ---- */
   --warn-bg: rgba(251, 191, 36, 0.12); /* 「有新版」胶囊徽章底 / .notice.warn 提示条底 */
-  --info-bg: rgba(96, 165, 250, 0.12); /* 「未安装」胶囊徽章底 / .notice.info 提示条底 */
+  --info-bg: rgba(110, 176, 255, 0.12); /* 「未安装」胶囊徽章底 / .notice.info 提示条底 */
   --ok-bg: rgba(134, 239, 172, 0.1); /* 「已是最新」胶囊徽章底 / .notice.ok 提示条底 */
   --brand-tint: rgba(219, 2, 29, 0.16); /* 品牌渐变条的深端 */
   --brand-tint-weak: rgba(219, 2, 29, 0.06); /* 品牌渐变条的浅端 */
@@ -106,6 +106,19 @@
   --focus-ring: #60a5fa;
   --shadow-pop: rgba(0, 0, 0, 0.5);
   --flash: rgba(251, 191, 36, 0.32);
+
+  /* ---- Apple macOS 光学表面高光与双层环境阴影色层（已登记进 NON_HEX_TOKENS，浅色逐项覆写） ---- */
+  --surface-highlight: rgba(255, 255, 255, 0.07); /* 卡片/面板顶部 1px 镜面内高光 */
+  --shadow-key: rgba(0, 0, 0, 0.35); /* 卡片近距贴地阴影 */
+  --shadow-ambient: rgba(0, 0, 0, 0.20); /* 卡片远距环境弥散阴影 */
+  --shadow-hover-key: rgba(0, 0, 0, 0.52); /* 卡片悬停近距阴影 */
+  --shadow-hover-ambient: rgba(0, 0, 0, 0.32); /* 卡片悬停环境阴影 */
+  --focus-halo: rgba(96, 165, 250, 0.28); /* 输入框聚焦柔和光晕 */
+
+  /* ---- 组合光学阴影量值（非颜色字面量，自动跟随深浅双主题的色层 token 切换） ---- */
+  --card-inner-glow: inset 0 1px 0 var(--surface-highlight);
+  --card-shadow: 0 1px 2px var(--shadow-key), 0 2px 6px var(--shadow-ambient);
+  --card-hover-shadow: 0 10px 24px -6px var(--shadow-hover-key), 0 3px 8px -2px var(--shadow-hover-ambient);
 
   /* ---- 字号：展示型大读数 ----
    * 计数器、倒计时这类页面的主角数字：h1（18px）承载不了「一眼读数」，
@@ -177,5 +190,7 @@
   --motion-enter: 240ms;
   --motion-stagger: 40ms;
   --motion-loop: 1.1s;
-  --ease-enter: cubic-bezier(.16, 1, .3, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
