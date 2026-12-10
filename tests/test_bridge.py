@@ -225,3 +225,158 @@ def test_progress_percent_is_a_pure_clamped_percentage():
     assert bridge.progress_percent(10, None) is None  # 服务器没给总长 → 不定态
     assert bridge.progress_percent(10, 0) is None  # 总长 0 没法算百分比，同不定态
     assert bridge.progress_percent(300, 200) == 100  # 上限钳住，不出现 150%
+
+
+# ---------------------------------------------------------------------------
+# 可选注入 action_log：鸭子类型、ok/busy/error、记录异常绝不干扰业务
+# ---------------------------------------------------------------------------
+
+
+class FakeActionLog:
+    def __init__(self, *, fail: bool = False) -> None:
+        self.events: list[tuple[str, dict]] = []
+        self._fail = fail
+
+    def record(self, action: str, **kwargs) -> None:
+        if self._fail:
+            raise RuntimeError("action_log 写盘失败")
+        self.events.append((action, kwargs))
+
+
+def test_serializer_records_ok_with_function_name_lambda_fallback_and_explicit_action():
+    action_log = FakeActionLog()
+    serializer = bridge.Serializer(action_log=action_log)
+
+    def sync_orders() -> str:
+        return "done"
+
+    assert serializer.run(sync_orders) == {"busy": False, "data": "done"}
+    assert serializer.run(lambda: 42) == {"busy": False, "data": 42}
+    assert serializer.run(
+        lambda: "ok", action="export_report", target="sheet-1", detail={"rows": 10}
+    ) == {"busy": False, "data": "ok"}
+
+    assert len(action_log.events) == 3
+
+    name0, kw0 = action_log.events[0]
+    assert name0 == "sync_orders"
+    assert kw0["source"] == "bridge"
+    assert kw0["target"] == ""
+    assert kw0["status"] == "ok"
+    assert kw0["detail"] is None
+    assert isinstance(kw0["duration_ms"], int) and kw0["duration_ms"] >= 0
+
+    name1, kw1 = action_log.events[1]
+    assert name1 == "bridge_call"
+    assert kw1["status"] == "ok"
+
+    name2, kw2 = action_log.events[2]
+    assert name2 == "export_report"
+    assert kw2["source"] == "bridge"
+    assert kw2["target"] == "sheet-1"
+    assert kw2["status"] == "ok"
+    assert kw2["detail"] == {"rows": 10}
+
+
+def test_serializer_records_busy_when_lock_is_held():
+    action_log = FakeActionLog()
+    serializer = bridge.Serializer(action_log=action_log)
+    blocking = BlockingCall()
+
+    worker = threading.Thread(
+        target=lambda: serializer.run(blocking, action="long_task", target="job-1")
+    )
+    worker.start()
+    try:
+        assert blocking.entered.wait(timeout=5)
+        reply = serializer.run(
+            lambda: "ignored", action="quick_click", target="btn-go", detail={"click": 2}
+        )
+        assert reply["busy"] is True
+    finally:
+        blocking.release.set()
+        worker.join(timeout=5)
+
+    busy_events = [(a, kw) for a, kw in action_log.events if kw.get("status") == "busy"]
+    assert len(busy_events) == 1
+    assert busy_events[0] == (
+        "quick_click",
+        {
+            "source": "bridge",
+            "target": "btn-go",
+            "status": "busy",
+            "detail": {"click": 2},
+        },
+    )
+
+
+def test_serializer_records_error_and_reraises_original_exception():
+    action_log = FakeActionLog()
+    serializer = bridge.Serializer(action_log=action_log)
+
+    def boom() -> None:
+        raise ValueError("参数非法")
+
+    with pytest.raises(ValueError, match="参数非法"):
+        serializer.run(boom, target="form-a")
+
+    assert len(action_log.events) == 1
+    action_name, kwargs = action_log.events[0]
+    assert action_name == "boom"
+    assert kwargs["source"] == "bridge"
+    assert kwargs["target"] == "form-a"
+    assert kwargs["status"] == "error"
+    assert kwargs["detail"] == {"error_type": "ValueError"}
+    assert isinstance(kwargs["duration_ms"], int) and kwargs["duration_ms"] >= 0
+    # 锁已释放，后续调用正常
+    assert serializer.run(lambda: "recovered") == {"busy": False, "data": "recovered"}
+
+
+def test_serializer_ignores_action_log_exceptions_across_ok_busy_and_error():
+    broken_log = FakeActionLog(fail=True)
+    serializer = bridge.Serializer(action_log=broken_log)
+
+    # ok 路径不受干扰
+    assert serializer.run(lambda: "fine", action="ok_case") == {"busy": False, "data": "fine"}
+
+    # error 路径仍抛业务异常，不被 action_log 异常覆盖
+    def business_err() -> None:
+        raise KeyError("missing_key")
+
+    with pytest.raises(KeyError, match="missing_key"):
+        serializer.run(business_err)
+
+    # busy 路径仍返回忙碌信封
+    blocking = BlockingCall()
+    worker = threading.Thread(target=lambda: serializer.run(blocking))
+    worker.start()
+    try:
+        assert blocking.entered.wait(timeout=5)
+        assert serializer.run(lambda: 1)["busy"] is True
+    finally:
+        blocking.release.set()
+        worker.join(timeout=5)
+
+    # 传入没有可调用 record 方法的对象也不报错
+    noop_serializer = bridge.Serializer(action_log=object())
+    assert noop_serializer.run(lambda: "ok") == {"busy": False, "data": "ok"}
+
+
+def test_frontend_log_forwards_to_action_log_and_ignores_record_errors(bridge_log):
+    action_log = FakeActionLog()
+    log = bridge.FrontendLog(max_lines=2, max_chars=5, action_log=action_log)
+
+    log("abcdefg")
+    log("123")
+    log("dropped")
+
+    assert len(bridge_log.records) == 2
+    assert action_log.events == [
+        ("frontend_log", {"source": "frontend", "status": "info", "detail": "abcde"}),
+        ("frontend_log", {"source": "frontend", "status": "info", "detail": "123"}),
+    ]
+
+    broken = FakeActionLog(fail=True)
+    safe_log = bridge.FrontendLog(action_log=broken)
+    safe_log("still logged")
+    assert any(r.getMessage() == "前端: still logged" for r in bridge_log.records)

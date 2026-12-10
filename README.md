@@ -15,7 +15,7 @@ requirements 里写一行钉版本的 wheel URL，无需任何凭据；**升级 
 两处版本号**：
 
 ```
-msui @ https://github.com/WangYiTao0/msui/releases/download/v0.17.1/msui-0.17.1-py3-none-any.whl
+msui @ https://github.com/WangYiTao0/msui/releases/download/v0.18.0/msui-0.18.0-py3-none-any.whl
 ```
 
 另外两个工具的去处按宿主平台的接入契约分工：**`pyinstaller` 也进
@@ -74,7 +74,7 @@ from msui.testing import SmokeDriver
 # 本仓钉死的 msui 版本，与 requirements 里 wheel URL 的版本号一致，升级
 # msui 时两处一起改。冒烟据此断言横幅——钉死常量证明「产物带的确实是钉的
 # 这一版」；改读 importlib.metadata 只是回显装了哪版、永远绿，证明不了钉住。
-MSUI_PINNED = "0.17.1"
+MSUI_PINNED = "0.18.0"
 APP_VERSION = "1.0.0"
 
 
@@ -1521,7 +1521,9 @@ base.css，行为在 msui 落下来的 `runlog.js`——**页面不写轮询和�
 
 ### 导出诊断日志与应用版本（0.17.0 起）
 
-在页面或日志区放 `data-msui-export-log` 按钮并引用 `runlog.js` 即自动接入，未放按钮的老页面没有变化。属性值为空时调用 `js_api.export_log()`，自定义方法可写 `data-msui-export-log="save_diagnostics"`。后端返回 `{ok: true, zip_path: "..."}`，或 Serializer 的 `{busy: false, data: ...}`；忙碌信封显示「正在处理，请稍候」。导出期间禁用按钮并显示「导出中…」，结果显示在自动创建的中文状态栏中（也可自行放 `data-msui-export-status`），日志折叠后仍可读。异常或失败结果统一给中文原因和重试建议，不直接展示后端异常文本。
+在页面或日志区放 `data-msui-export-log` 按钮并引用 `runlog.js` 即自动接入，未放按钮的老页面没有变化。属性值为空时调用 `js_api.export_log()`，自定义方法可写 `data-msui-export-log="save_diagnostics"`。后端返回 `{ok: true, zip_path: "..."}`，或 Serializer 的 `{busy: false, data: ...}`；若同时返回 `revealed: true`（已自动打开文件所在位置），状态栏显示「已导出诊断日志并打开所在位置：…」，否则保持「已导出诊断日志：…」。忙碌信封显示「正在处理，请稍候」。导出期间禁用按钮并显示「导出中…」，结果显示在自动创建的中文状态栏中（也可自行放 `data-msui-export-status`），日志折叠后仍可读。异常或失败结果统一给中文原因和重试建议，不直接展示后端异常文本。
+
+0.18.0 起，`Serializer` 与 `FrontendLog` 支持可选注入 `action_log`（鸭子类型，仅需 `.record(...)` 方法，不引入额外运行时依赖）：`Serializer.run()` 自动记录 `ok` / `busy` / `error` 状态与耗时，记录器自身异常静默忽略、绝不干扰业务调用；`runlog.js` 自动幂等监听 `error` 与 `unhandledrejection` 上报至 `js_api.record_frontend_error`（每会话最多 50 条、单条截断 500 字符），并提供 `window.msuiRecordAction` 与 `[data-msui-action]` 点击委托上报至 `js_api.record_action`。
 
 示例 `Api.export_log()` 将 `mskit.export_diagnostic_zip(...).to_dict()` 加上 `ok: true` 后返回；诊断包脱敏与保存完全由 mskit 负责。只装 msui 时示例仍能启动，但导出不可用。`main()` 示范安装 mskit 时启用日志落盘、清理和异常兜底。
 
@@ -2228,6 +2230,12 @@ class Api:
 生成前用 `--check` 看一遍；缺例子的节会被点名，例如
 `docs/件数.md:12: 「2. 件数怎么算」这一节没有例子`。
 
+## 从 0.17.x 升到 0.18.0
+
+- 更新 msui wheel URL 与 `MSUI_PINNED` 到 `0.18.0`，启动时重新 `copy_assets`。
+- 100% 向后兼容：不传 `action_log`、未提供 `record_frontend_error` / `record_action` 的老程序行为不变，运行时依赖仍只有 `pywebview`。
+- 按需启用操作日志：向 `Serializer(action_log=...)` 与 `FrontendLog(action_log=...)` 注入带 `.record(...)` 方法的记录器；后端导出接口可返回 `revealed: true` 让前端提示「已导出诊断日志并打开所在位置」；页面元素可加 `data-msui-action` / `data-msui-target` 或调用 `window.msuiRecordAction()` 自动上报操作。
+
 ## 从 0.16.x 升到 0.17.0
 
 - 更新 msui wheel URL 与 `MSUI_PINNED` 到 `0.17.0`，启动时重新 `copy_assets`。
@@ -2412,7 +2420,7 @@ class Api:
 ```text
 本项目界面使用 msui（共享 UI 运行时与样式，pywebview + WebView2）。约定如下：
 1. 安装：requirements 里写一行钉版本 wheel URL（升级 = 只改版本号）：
-   msui @ https://github.com/WangYiTao0/msui/releases/download/v0.17.1/msui-0.17.1-py3-none-any.whl
+   msui @ https://github.com/WangYiTao0/msui/releases/download/v0.18.0/msui-0.18.0-py3-none-any.whl
    另加一行 pyinstaller（宿主平台接入契约要求它进 requirements，CI 打包
    要用）；pytest 不进 requirements，CI 测试步内现装。
 2. 页面（HTML/CSS/JS）放本仓 pages/ 目录。启动三步：page_dir() 定位页面目录

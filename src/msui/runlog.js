@@ -325,7 +325,11 @@
           }
           var got = unwrap(reply);
           if (got && got.ok === true && typeof got.zip_path === "string" && got.zip_path.trim()) {
-            feedback("已导出诊断日志：" + got.zip_path);
+            feedback(
+              got.revealed === true
+                ? "已导出诊断日志并打开所在位置：" + got.zip_path
+                : "已导出诊断日志：" + got.zip_path
+            );
           } else {
             // 不直接显示后端 error/message，避免把英文异常或堆栈交给用户。
             feedback(failure);
@@ -341,7 +345,82 @@
     });
   }
 
+  var MAX_ERROR_REPORTS = 50;
+  var MAX_ERROR_CHARS = 500;
+
+  function setupFrontendErrorReporting() {
+    if (window._msuiFrontendErrorBound || typeof window.addEventListener !== "function") return;
+    window._msuiFrontendErrorBound = true;
+    var reported = 0;
+
+    function report(message, target) {
+      if (reported >= MAX_ERROR_REPORTS) return;
+      try {
+        var api = window.pywebview && window.pywebview.api;
+        if (!api || typeof api.record_frontend_error !== "function") return;
+        reported += 1;
+        var text = String(message == null ? "" : message).slice(0, MAX_ERROR_CHARS);
+        var tgt = target == null ? "" : String(target).slice(0, MAX_ERROR_CHARS);
+        new Promise(function (resolve) {
+          resolve(api.record_frontend_error(text, tgt));
+        }).catch(function () { /* 静默忽略，绝不引发二次报错 */ });
+      } catch (e) { /* 静默忽略 */ }
+    }
+
+    window.addEventListener("error", function (event) {
+      var msg = "";
+      var target = "";
+      if (event) {
+        if (event.message) msg = event.message;
+        else if (event.error) msg = event.error.message || String(event.error);
+        if (event.filename) {
+          target = event.filename + (event.lineno ? ":" + event.lineno : "");
+        }
+      }
+      report(msg || "未知前端错误", target);
+    });
+
+    window.addEventListener("unhandledrejection", function (event) {
+      var reason = event ? event.reason : "";
+      var msg = reason && typeof reason === "object" && "message" in reason
+        ? reason.message
+        : String(reason == null ? "未处理的异步错误" : reason);
+      report(msg || "未处理的异步错误", "unhandledrejection");
+    });
+  }
+
+  window.msuiRecordAction = function (action, target, detail) {
+    try {
+      if (!action) return;
+      var api = window.pywebview && window.pywebview.api;
+      if (!api || typeof api.record_action !== "function") return;
+      new Promise(function (resolve) {
+        resolve(api.record_action(action, target || "", detail || null));
+      }).catch(function () { /* 静默忽略 */ });
+    } catch (e) { /* 静默忽略 */ }
+  };
+
+  function setupActionDelegation() {
+    if (document._msuiActionDelegationBound || typeof document.addEventListener !== "function") return;
+    document._msuiActionDelegationBound = true;
+    document.addEventListener("click", function (event) {
+      var raw = event && event.target;
+      var node = raw && typeof raw.closest === "function" ? raw : (raw && raw.parentElement);
+      if (!node || typeof node.closest !== "function") return;
+      var targetEl = node.closest("[data-msui-action]");
+      if (!targetEl) return;
+      var action = targetEl.getAttribute("data-msui-action");
+      if (!action) return;
+      var target = targetEl.getAttribute("data-msui-target") || targetEl.id || "";
+      if (typeof window.msuiRecordAction === "function") {
+        window.msuiRecordAction(action, target, null);
+      }
+    });
+  }
+
   function start() {
+    setupFrontendErrorReporting();
+    setupActionDelegation();
     var exports = document.querySelectorAll("[data-msui-export-log]");
     for (var j = 0; j < exports.length; j++) setupExport(exports[j]);
     var sections = document.querySelectorAll("[data-runlog]");

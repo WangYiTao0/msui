@@ -639,3 +639,171 @@ async function flush() {
 """
     res = subprocess.run(["node", "-e", script, str(js_path)], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr or res.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="需要 node 运行 runlog.js 行为测试")
+def test_runlog_js_export_revealed_frontend_errors_and_action_delegation():
+    """Node VM 真跑 runlog.js：覆盖 revealed 导出提示、全局前端异常上报与 data-msui-action 委托。"""
+    js_path = Path(asset_path(RUNLOG_JS_NAME))
+    script = r"""
+const assert = require("assert");
+const fs = require("fs");
+const vm = require("vm");
+const code = fs.readFileSync(process.argv[1], "utf8");
+
+function makeNode(tag, attrs = {}) {
+  const listeners = {};
+  const node = {
+    tagName: tag.toUpperCase(),
+    id: attrs.id || "",
+    attrs: { ...attrs },
+    children: [],
+    parentElement: null,
+    disabled: false,
+    textContent: "",
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    appendChild(child) { child.parentElement = this; this.children.push(child); return child; },
+    querySelector(sel) {
+      if (sel === "[data-msui-export-status]") {
+        return this.children.find((c) => "data-msui-export-status" in c.attrs) || null;
+      }
+      return null;
+    },
+    closest(sel) {
+      let cur = this;
+      while (cur) {
+        if (sel === "[data-msui-action]" && cur.attrs && "data-msui-action" in cur.attrs) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    },
+    addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+    dispatch(t, ev = {}) { (listeners[t] || []).forEach((fn) => fn(ev)); },
+  };
+  return node;
+}
+
+const owner = makeNode("div");
+const exportBtn = makeNode("button", { "data-msui-export-log": "" });
+exportBtn.textContent = "导出诊断日志";
+owner.appendChild(exportBtn);
+
+const winListeners = {};
+const docListeners = {};
+
+const ctx = {
+  Promise,
+  addEventListener(t, fn) { (winListeners[t] = winListeners[t] || []).push(fn); },
+  document: {
+    readyState: "complete",
+    createElement: (tag) => makeNode(tag),
+    querySelectorAll: (sel) => (sel === "[data-msui-export-log]" ? [exportBtn] : []),
+    addEventListener(t, fn) { (docListeners[t] = docListeners[t] || []).push(fn); },
+  },
+};
+ctx.window = ctx;
+
+async function flush() {
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+}
+
+(async () => {
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  // 重复加载：error / unhandledrejection / click 委托都只绑定一次
+  vm.runInContext(code, ctx);
+  assert.equal((winListeners.error || []).length, 1);
+  assert.equal((winListeners.unhandledrejection || []).length, 1);
+  assert.equal((docListeners.click || []).length, 1);
+
+  const errorCalls = [];
+  const actionCalls = [];
+  let exportReply = { ok: true, zip_path: "diag-1.zip", revealed: true };
+
+  ctx.pywebview = {
+    api: {
+      export_log: () => exportReply,
+      record_frontend_error: (msg, target) => { errorCalls.push({ msg, target }); },
+      record_action: (action, target, detail) => { actionCalls.push({ action, target, detail }); },
+    },
+  };
+
+  // 1. setupExport: revealed === true vs false / omitted
+  exportBtn.dispatch("click", { preventDefault() {} });
+  await flush();
+  const status = owner.querySelector("[data-msui-export-status]");
+  assert.equal(status.textContent, "已导出诊断日志并打开所在位置：diag-1.zip");
+
+  exportReply = { ok: true, zip_path: "diag-2.zip", revealed: false };
+  exportBtn.dispatch("click", { preventDefault() {} });
+  await flush();
+  assert.equal(status.textContent, "已导出诊断日志：diag-2.zip");
+
+  exportReply = { busy: false, data: { ok: true, zip_path: "diag-3.zip", revealed: true } };
+  exportBtn.dispatch("click", { preventDefault() {} });
+  await flush();
+  assert.equal(status.textContent, "已导出诊断日志并打开所在位置：diag-3.zip");
+
+  // 2. 全局前端异常上报：截断 500 字符、unhandledrejection、最多 50 条
+  const longMsg = "E".repeat(700);
+  winListeners.error[0]({ message: longMsg, filename: "app.js", lineno: 42 });
+  winListeners.unhandledrejection[0]({ reason: new Error("异步失败") });
+  await flush();
+  assert.equal(errorCalls.length, 2);
+  assert.equal(errorCalls[0].msg.length, 500);
+  assert.equal(errorCalls[0].target, "app.js:42");
+  assert.equal(errorCalls[1].msg, "异步失败");
+  assert.equal(errorCalls[1].target, "unhandledrejection");
+
+  // 再触发 60 次，总量严格封顶 50
+  for (let i = 0; i < 60; i++) {
+    winListeners.error[0]({ message: "err-" + i });
+  }
+  await flush();
+  assert.equal(errorCalls.length, 50);
+
+  // 3. window.msuiRecordAction 与 [data-msui-action] 点击委托
+  ctx.window.msuiRecordAction("manual_click", "tab-2", { step: 2 });
+  ctx.window.msuiRecordAction("minimal_click");
+  await flush();
+  assert.deepEqual(actionCalls[0], { action: "manual_click", target: "tab-2", detail: { step: 2 } });
+  assert.deepEqual(actionCalls[1], { action: "minimal_click", target: "", detail: null });
+
+  const btnWithTarget = makeNode("button", { "data-msui-action": "save", "data-msui-target": "profile-form", id: "btn-save" });
+  const innerSpan = makeNode("span");
+  btnWithTarget.appendChild(innerSpan);
+  // 点击子元素与文本节点（无 closest 方法）都能冒泡命中
+  docListeners.click[0]({ target: innerSpan });
+  docListeners.click[0]({ target: { parentElement: btnWithTarget } });
+
+  const btnWithIdOnly = makeNode("button", { "data-msui-action": "refresh", id: "btn-refresh" });
+  docListeners.click[0]({ target: btnWithIdOnly });
+
+  const btnNoTarget = makeNode("button", { "data-msui-action": "reset" });
+  docListeners.click[0]({ target: btnNoTarget });
+
+  const plainBtn = makeNode("button", { id: "plain" });
+  docListeners.click[0]({ target: plainBtn });
+
+  await flush();
+  assert.deepEqual(actionCalls.slice(2), [
+    { action: "save", target: "profile-form", detail: null },
+    { action: "save", target: "profile-form", detail: null },
+    { action: "refresh", target: "btn-refresh", detail: null },
+    { action: "reset", target: "", detail: null },
+  ]);
+
+  // 后端抛错或无 api.record_action 时静默忽略不报错
+  ctx.pywebview.api.record_action = () => { throw new Error("bridge error"); };
+  ctx.window.msuiRecordAction("will_fail", "x", null);
+  ctx.pywebview = {};
+  ctx.window.msuiRecordAction("no_api", "x", null);
+  await flush();
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+"""
+    res = subprocess.run(["node", "-e", script, str(js_path)], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr or res.stdout

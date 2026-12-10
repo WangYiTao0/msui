@@ -2,6 +2,14 @@
 
 本文件记录 `msui` 各版本的用户可见改动。
 
+## [0.18.0] - 2026-12-10
+
+### 新增与改进
+
+- **桥接层操作日志支持**：`Serializer` 与 `FrontendLog` 支持可选注入 `action_log`（鸭子类型，仅需可调用的 `.record(...)` 方法，不增加运行时依赖）。`Serializer.run()` 新增可选关键字参数 `action`、`target`、`detail`，自动记录成功/忙碌/异常状态与耗时，且 `action_log` 自身异常静默忽略，绝不干扰正常业务调用。
+- **前端导出提示升级**：当后端导出诊断日志返回 `revealed: true` 时，状态栏提示更新为「已导出诊断日志并打开所在位置：<路径>」；未返回或为 `false` 时保持原提示不变。
+- **前端异常与操作自动上报**：`runlog.js` 幂等监听全局 `error` 与 `unhandledrejection` 事件，自动截断至 500 字符并在每会话 50 条上限内静默上报至 `js_api.record_frontend_error`；暴露 `window.msuiRecordAction()` 并支持 `[data-msui-action]` 全局点击委托上报至 `js_api.record_action`。
+
 ## [0.17.1] - 2026-12-08
 
 ### 修复

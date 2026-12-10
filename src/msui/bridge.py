@@ -9,6 +9,7 @@ not thread-safe），用户连点两下就是两个并发调用打进后端。�
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
 from threading import Lock
 from typing import Any
@@ -16,6 +17,28 @@ from typing import Any
 _log = logging.getLogger(__name__)
 
 BUSY_MESSAGE = "上一个操作还没完成，请稍候再点。"
+
+
+def _safe_record(action_log: Any, action: str, **kwargs: Any) -> None:
+    """鸭子类型调用 action_log.record(...)，任何异常静默忽略，绝不干扰业务。"""
+    if action_log is None:
+        return
+    record = getattr(action_log, "record", None)
+    if not callable(record):
+        return
+    try:
+        record(action, **kwargs)
+    except Exception:
+        pass
+
+
+def _resolve_action_name(call: Callable[[], Any], action: str) -> str:
+    if action:
+        return action
+    name = getattr(call, "__name__", "")
+    if name and name != "<lambda>":
+        return name
+    return "bridge_call"
 
 
 def busy_reply() -> dict:
@@ -55,16 +78,61 @@ class Serializer:
     下载工具时照样能点掉更新提示），就建几个实例。
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, action_log: Any = None) -> None:
         self._lock = Lock()
+        self._action_log = action_log
 
-    def run(self, call: Callable[[], Any]) -> dict:
+    def run(
+        self,
+        call: Callable[[], Any],
+        *,
+        action: str = "",
+        target: str = "",
+        detail: Any = None,
+    ) -> dict:
+        action_name = _resolve_action_name(call, action) if self._action_log is not None else ""
         if not self._lock.acquire(blocking=False):
+            _safe_record(
+                self._action_log,
+                action_name,
+                source="bridge",
+                target=target,
+                status="busy",
+                detail=detail,
+            )
             return busy_reply()
+        start = time.monotonic()
         try:
-            return {"busy": False, "data": call()}
-        finally:
+            result = call()
+        except Exception as exc:
+            duration_ms = round((time.monotonic() - start) * 1000)
             self._lock.release()
+            _safe_record(
+                self._action_log,
+                action_name,
+                source="bridge",
+                target=target,
+                status="error",
+                duration_ms=duration_ms,
+                detail={"error_type": type(exc).__name__},
+            )
+            raise
+        except BaseException:
+            self._lock.release()
+            raise
+        else:
+            duration_ms = round((time.monotonic() - start) * 1000)
+            self._lock.release()
+            _safe_record(
+                self._action_log,
+                action_name,
+                source="bridge",
+                target=target,
+                status="ok",
+                duration_ms=duration_ms,
+                detail=detail,
+            )
+            return {"busy": False, "data": result}
 
 
 class FrontendLog:
@@ -93,14 +161,24 @@ class FrontendLog:
         max_lines: int = 100,
         max_chars: int = 500,
         logger: logging.Logger | None = None,
+        action_log: Any = None,
     ) -> None:
         self._max_lines = max_lines
         self._max_chars = max_chars
         self._logger = logger if logger is not None else _log
+        self._action_log = action_log
         self._count = 0
 
     def __call__(self, msg: object = "") -> None:
         if self._count >= self._max_lines:
             return
         self._count += 1
-        self._logger.info("前端: %s", str(msg)[: self._max_chars])
+        truncated_msg = str(msg)[: self._max_chars]
+        self._logger.info("前端: %s", truncated_msg)
+        _safe_record(
+            self._action_log,
+            "frontend_log",
+            source="frontend",
+            status="info",
+            detail=truncated_msg,
+        )
