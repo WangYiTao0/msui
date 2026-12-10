@@ -800,6 +800,50 @@ async function flush() {
   ctx.pywebview = {};
   ctx.window.msuiRecordAction("no_api", "x", null);
   await flush();
+
+  // 4. 回归：msuiRecordAction 保留 falsy detail（0 / false / ""），截断超长 action（120）与 target（200）
+  const edgeActions = [];
+  ctx.pywebview = {
+    api: {
+      record_action: (action, target, detail) => { edgeActions.push({ action, target, detail }); },
+    },
+  };
+  ctx.window.msuiRecordAction("count_zero", "t", 0);
+  ctx.window.msuiRecordAction("flag_false", "t", false);
+  ctx.window.msuiRecordAction("empty_str", "t", "");
+  ctx.window.msuiRecordAction("A".repeat(200), "T".repeat(300), { ok: true });
+  // 异常 toString 不抛错
+  ctx.window.msuiRecordAction({ toString() { throw new Error("bad action"); } }, "t", 1);
+  await flush();
+  assert.deepEqual(edgeActions.slice(0, 3), [
+    { action: "count_zero", target: "t", detail: 0 },
+    { action: "flag_false", target: "t", detail: false },
+    { action: "empty_str", target: "t", detail: "" },
+  ]);
+  assert.equal(edgeActions.length, 4);
+  assert.equal(edgeActions[3].action.length, 120);
+  assert.equal(edgeActions[3].target.length, 200);
+  assert.deepEqual(edgeActions[3].detail, { ok: true });
+
+  // 5. 回归：error / unhandledrejection 遇到抛错的 getter / toString 绝不二次抛出
+  const badErrorEvent = {
+    get message() { throw new Error("getter exploded"); },
+  };
+  const badErrorToString = {
+    message: "",
+    error: { toString() { throw new Error("toString exploded"); } },
+  };
+  const badRejectionGetter = {
+    get reason() { throw new Error("reason getter exploded"); },
+  };
+  const badRejectionToString = {
+    reason: { toString() { throw new Error("reason toString exploded"); } },
+  };
+  assert.doesNotThrow(() => winListeners.error[0](badErrorEvent));
+  assert.doesNotThrow(() => winListeners.error[0](badErrorToString));
+  assert.doesNotThrow(() => winListeners.unhandledrejection[0](badRejectionGetter));
+  assert.doesNotThrow(() => winListeners.unhandledrejection[0](badRejectionToString));
+  await flush();
 })().catch((err) => {
   console.error(err);
   process.exit(1);

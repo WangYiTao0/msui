@@ -6,9 +6,9 @@
 
 ### 新增与改进
 
-- **桥接层操作日志支持**：`Serializer` 与 `FrontendLog` 支持可选注入 `action_log`（鸭子类型，仅需可调用的 `.record(...)` 方法，不增加运行时依赖）。`Serializer.run()` 新增可选关键字参数 `action`、`target`、`detail`，自动记录成功/忙碌/异常状态与耗时，且 `action_log` 自身异常静默忽略，绝不干扰正常业务调用。
-- **前端导出提示升级**：当后端导出诊断日志返回 `revealed: true` 时，状态栏提示更新为「已导出诊断日志并打开所在位置：<路径>」；未返回或为 `false` 时保持原提示不变。
-- **前端异常与操作自动上报**：`runlog.js` 幂等监听全局 `error` 与 `unhandledrejection` 事件，自动截断至 500 字符并在每会话 50 条上限内静默上报至 `js_api.record_frontend_error`；暴露 `window.msuiRecordAction()` 并支持 `[data-msui-action]` 全局点击委托上报至 `js_api.record_action`。
+- **桥接层操作日志支持**：`Serializer` 与 `FrontendLog` 支持可选注入 `action_log`（鸭子类型，推荐配合 `mskit >= 0.2.0` 的 `ActionLog`，要求线程安全且非阻塞，不增加运行时依赖）。所有路径统一按 `record(action, *, source, target, status, duration_ms, detail)` 签名调用，`status` 词表为 `ok`/`busy`/`error`/`info`；`Serializer.run()` 新增可选关键字参数 `action`、`target`、`detail`，忙碌分支传 `duration_ms=0`，异常分支在保留调用方 `detail` 的同时附带 `error_type`；`action_log` 属性获取或调用失败时仅记 debug 日志，绝不干扰业务调用或吞掉业务异常。
+- **前端导出提示升级**：配合 `mskit >= 0.2.0` 返回 `revealed: True` 时，状态栏提示更新为「已导出诊断日志并打开所在位置：<路径>」；未返回或为 `False` 时保持原提示不变。
+- **前端异常与操作自动上报**：`runlog.js` 幂等监听全局 `error` 与 `unhandledrejection` 事件（整体 `try/catch` 保护防止二次抛错），自动截断至 500 字符并在每会话 50 条上限内静默上报至 `js_api.record_frontend_error`；暴露 `window.msuiRecordAction()`（截断 `action` 至 120 字符、`target` 至 200 字符，完整保留 `0`/`false`/`""` 等 falsy `detail`）并支持 `[data-msui-action]` 全局点击委托上报至 `js_api.record_action`。
 
 ## [0.17.1] - 2026-12-08
 

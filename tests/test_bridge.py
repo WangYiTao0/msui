@@ -305,6 +305,7 @@ def test_serializer_records_busy_when_lock_is_held():
             "source": "bridge",
             "target": "btn-go",
             "status": "busy",
+            "duration_ms": 0,
             "detail": {"click": 2},
         },
     )
@@ -372,11 +373,153 @@ def test_frontend_log_forwards_to_action_log_and_ignores_record_errors(bridge_lo
 
     assert len(bridge_log.records) == 2
     assert action_log.events == [
-        ("frontend_log", {"source": "frontend", "status": "info", "detail": "abcde"}),
-        ("frontend_log", {"source": "frontend", "status": "info", "detail": "123"}),
+        (
+            "frontend_log",
+            {
+                "source": "frontend",
+                "target": "",
+                "status": "info",
+                "duration_ms": None,
+                "detail": "abcde",
+            },
+        ),
+        (
+            "frontend_log",
+            {
+                "source": "frontend",
+                "target": "",
+                "status": "info",
+                "duration_ms": None,
+                "detail": "123",
+            },
+        ),
     ]
 
     broken = FakeActionLog(fail=True)
     safe_log = bridge.FrontendLog(action_log=broken)
     safe_log("still logged")
     assert any(r.getMessage() == "前端: still logged" for r in bridge_log.records)
+
+
+class StrictActionLog:
+    """严格签名记录器：缺参或多参都会直接抛 TypeError。"""
+
+    def __init__(self) -> None:
+        self.events: list[tuple[str, dict]] = []
+
+    def record(
+        self,
+        action: str,
+        *,
+        source: str,
+        target: str,
+        status: str,
+        duration_ms: int | None,
+        detail: object,
+    ) -> None:
+        self.events.append(
+            (
+                action,
+                {
+                    "source": source,
+                    "target": target,
+                    "status": status,
+                    "duration_ms": duration_ms,
+                    "detail": detail,
+                },
+            )
+        )
+
+
+def test_strict_action_log_contract_across_ok_busy_error_and_frontend():
+    """四条路径均按统一精确签名调用 action_log.record(...)，异常分支保留调用方 detail。"""
+    strict_log = StrictActionLog()
+    serializer = bridge.Serializer(action_log=strict_log)
+    flog = bridge.FrontendLog(action_log=strict_log)
+
+    # 1. ok
+    assert serializer.run(lambda: "ok", action="run_ok", target="t1", detail={"k": 1}) == {
+        "busy": False,
+        "data": "ok",
+    }
+
+    # 2. busy
+    blocking = BlockingCall()
+    worker = threading.Thread(target=lambda: serializer.run(blocking, action="hold", target="t0"))
+    worker.start()
+    try:
+        assert blocking.entered.wait(timeout=5)
+        assert serializer.run(lambda: "skip", action="run_busy", target="t2", detail="dup")[
+            "busy"
+        ] is True
+    finally:
+        blocking.release.set()
+        worker.join(timeout=5)
+
+    # 3. error（带调用方 detail 与 falsy detail=0）
+    def fail_now() -> None:
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        serializer.run(fail_now, action="run_err", target="t3", detail={"step": 2})
+
+    with pytest.raises(RuntimeError, match="boom"):
+        serializer.run(fail_now, action="run_err_zero", target="t4", detail=0)
+
+    # 4. frontend
+    flog("ready")
+
+    by_action = {action: kw for action, kw in strict_log.events}
+    expected_keys = {"source", "target", "status", "duration_ms", "detail"}
+    for _action, kw in strict_log.events:
+        assert set(kw.keys()) == expected_keys
+
+    assert by_action["run_ok"]["status"] == "ok"
+    assert isinstance(by_action["run_ok"]["duration_ms"], int)
+    assert by_action["run_busy"] == {
+        "source": "bridge",
+        "target": "t2",
+        "status": "busy",
+        "duration_ms": 0,
+        "detail": "dup",
+    }
+    assert by_action["run_err"]["status"] == "error"
+    assert by_action["run_err"]["detail"] == {"error_type": "RuntimeError", "detail": {"step": 2}}
+    assert by_action["run_err_zero"]["detail"] == {"error_type": "RuntimeError", "detail": 0}
+    assert by_action["frontend_log"] == {
+        "source": "frontend",
+        "target": "",
+        "status": "info",
+        "duration_ms": None,
+        "detail": "ready",
+    }
+
+
+def test_getattr_failure_on_action_log_is_isolated_and_logged_at_debug(caplog):
+    """action_log.record 属性访问本身抛错时，不影响业务调用，且在 debug 留痕。"""
+
+    class BrokenAttrActionLog:
+        @property
+        def record(self):
+            raise RuntimeError("property record exploded")
+
+    caplog.set_level(logging.DEBUG, logger="msui.bridge")
+    broken = BrokenAttrActionLog()
+    serializer = bridge.Serializer(action_log=broken)
+    flog = bridge.FrontendLog(action_log=broken)
+
+    assert serializer.run(lambda: "alive", action="ok_case") == {"busy": False, "data": "alive"}
+
+    def biz_fail() -> None:
+        raise ValueError("业务报错")
+
+    with pytest.raises(ValueError, match="业务报错"):
+        serializer.run(biz_fail, action="err_case")
+
+    flog("checkpoint")
+
+    debug_hits = [
+        r for r in caplog.records if r.levelno == logging.DEBUG and r.getMessage() == "action_log 记录失败"
+    ]
+    assert len(debug_hits) == 3
+    assert all(r.exc_info is not None for r in debug_hits)

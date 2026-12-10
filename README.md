@@ -1521,9 +1521,33 @@ base.css，行为在 msui 落下来的 `runlog.js`——**页面不写轮询和�
 
 ### 导出诊断日志与应用版本（0.17.0 起）
 
-在页面或日志区放 `data-msui-export-log` 按钮并引用 `runlog.js` 即自动接入，未放按钮的老页面没有变化。属性值为空时调用 `js_api.export_log()`，自定义方法可写 `data-msui-export-log="save_diagnostics"`。后端返回 `{ok: true, zip_path: "..."}`，或 Serializer 的 `{busy: false, data: ...}`；若同时返回 `revealed: true`（已自动打开文件所在位置），状态栏显示「已导出诊断日志并打开所在位置：…」，否则保持「已导出诊断日志：…」。忙碌信封显示「正在处理，请稍候」。导出期间禁用按钮并显示「导出中…」，结果显示在自动创建的中文状态栏中（也可自行放 `data-msui-export-status`），日志折叠后仍可读。异常或失败结果统一给中文原因和重试建议，不直接展示后端异常文本。
+在页面或日志区放 `data-msui-export-log` 按钮并引用 `runlog.js` 即自动接入，未放按钮的老页面没有变化。属性值为空时调用 `js_api.export_log()`，自定义方法可写 `data-msui-export-log="save_diagnostics"`。后端返回 `{ok: true, zip_path: "..."}`，或 Serializer 的 `{busy: false, data: ...}`；配合 `mskit >= 0.2.0` 返回 `revealed: True`（已自动在系统文件管理器中打开所在位置）时，状态栏提示自动升级为「已导出诊断日志并打开所在位置：…」，未返回或为 `False` 时保持「已导出诊断日志：…」。忙碌信封显示「正在处理，请稍候」。导出期间禁用按钮并显示「导出中…」，结果显示在自动创建的中文状态栏中（也可自行放 `data-msui-export-status`），日志折叠后仍可读。异常或失败结果统一给中文原因和重试建议，不直接展示后端异常文本。
 
-0.18.0 起，`Serializer` 与 `FrontendLog` 支持可选注入 `action_log`（鸭子类型，仅需 `.record(...)` 方法，不引入额外运行时依赖）：`Serializer.run()` 自动记录 `ok` / `busy` / `error` 状态与耗时，记录器自身异常静默忽略、绝不干扰业务调用；`runlog.js` 自动幂等监听 `error` 与 `unhandledrejection` 上报至 `js_api.record_frontend_error`（每会话最多 50 条、单条截断 500 字符），并提供 `window.msuiRecordAction` 与 `[data-msui-action]` 点击委托上报至 `js_api.record_action`。
+0.18.0 起，`Serializer` 与 `FrontendLog` 支持可选注入 `action_log`（鸭子类型，不引入额外运行时依赖），推荐配合 `mskit >= 0.2.0` 的 `ActionLog` 使用。所有路径统一按以下精确签名调用：
+
+```python
+record(
+    action: str,
+    *,
+    source: str,          # "bridge"（Serializer）或 "frontend"（FrontendLog）
+    target: str,          # 调用目标；FrontendLog 固定传 ""
+    status: str,          # 词表："ok" | "busy" | "error" | "info"
+    duration_ms: int | None,  # 忙碌分支传 0，FrontendLog 传 None
+    detail: Any,          # 异常分支为 {"error_type": ...}；若调用方传了 detail 则保留为 {"error_type": ..., "detail": detail}
+) -> None
+```
+
+自定义 `action_log` 实现必须**线程安全且非阻塞**（pywebview 每次调用运行在独立后台线程）；记录器自身获取属性或调用失败时，桥接层仅记 debug 日志，绝不干扰业务结果或吞掉业务异常。
+
+页面侧引用 `runlog.js` 后，会自动幂等监听全局 `error` 与 `unhandledrejection` 并静默上报至 `js_api.record_frontend_error(message, target)`（每会话封顶 50 条、单条截断 500 字符），同时暴露 `window.msuiRecordAction(action, target, detail)` 与 `[data-msui-action]` 全局点击委托上报至 `js_api.record_action(action, target, detail)`（`action` 截断 120 字符、`target` 截断 200 字符，`detail` 保留 `0`/`false`/`""`）。小程序 `js_api` 接入只需 5 行（不包 `Serializer`，避免阻塞诊断上报）：
+
+```python
+def record_frontend_error(self, message: str, target: str = "") -> None:
+    self._action_log.record("frontend_error", source="frontend", target=target, status="error", duration_ms=None, detail=message)
+
+def record_action(self, action: str, target: str = "", detail: Any = None) -> None:
+    self._action_log.record(action, source="frontend", target=target, status="info", duration_ms=None, detail=detail)
+```
 
 示例 `Api.export_log()` 将 `mskit.export_diagnostic_zip(...).to_dict()` 加上 `ok: true` 后返回；诊断包脱敏与保存完全由 mskit 负责。只装 msui 时示例仍能启动，但导出不可用。`main()` 示范安装 mskit 时启用日志落盘、清理和异常兜底。
 

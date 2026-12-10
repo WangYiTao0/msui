@@ -19,17 +19,33 @@ _log = logging.getLogger(__name__)
 BUSY_MESSAGE = "上一个操作还没完成，请稍候再点。"
 
 
-def _safe_record(action_log: Any, action: str, **kwargs: Any) -> None:
-    """鸭子类型调用 action_log.record(...)，任何异常静默忽略，绝不干扰业务。"""
+def _safe_record(
+    action_log: Any,
+    action: str,
+    *,
+    source: str,
+    target: str,
+    status: str,
+    duration_ms: int | None,
+    detail: Any,
+) -> None:
+    """鸭子类型调用 action_log.record(...)，任何异常仅记 debug 日志，绝不干扰业务。"""
     if action_log is None:
         return
-    record = getattr(action_log, "record", None)
-    if not callable(record):
-        return
     try:
-        record(action, **kwargs)
+        record = getattr(action_log, "record", None)
+        if not callable(record):
+            return
+        record(
+            action,
+            source=source,
+            target=target,
+            status=status,
+            duration_ms=duration_ms,
+            detail=detail,
+        )
     except Exception:
-        pass
+        _log.debug("action_log 记录失败", exc_info=True)
 
 
 def _resolve_action_name(call: Callable[[], Any], action: str) -> str:
@@ -98,6 +114,7 @@ class Serializer:
                 source="bridge",
                 target=target,
                 status="busy",
+                duration_ms=0,
                 detail=detail,
             )
             return busy_reply()
@@ -107,6 +124,9 @@ class Serializer:
         except Exception as exc:
             duration_ms = round((time.monotonic() - start) * 1000)
             self._lock.release()
+            error_detail: dict[str, Any] = {"error_type": type(exc).__name__}
+            if detail is not None:
+                error_detail["detail"] = detail
             _safe_record(
                 self._action_log,
                 action_name,
@@ -114,7 +134,7 @@ class Serializer:
                 target=target,
                 status="error",
                 duration_ms=duration_ms,
-                detail={"error_type": type(exc).__name__},
+                detail=error_detail,
             )
             raise
         except BaseException:
@@ -161,6 +181,7 @@ class FrontendLog:
         max_lines: int = 100,
         max_chars: int = 500,
         logger: logging.Logger | None = None,
+        *,
         action_log: Any = None,
     ) -> None:
         self._max_lines = max_lines
@@ -179,6 +200,8 @@ class FrontendLog:
             self._action_log,
             "frontend_log",
             source="frontend",
+            target="",
             status="info",
+            duration_ms=None,
             detail=truncated_msg,
         )

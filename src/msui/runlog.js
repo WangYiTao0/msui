@@ -347,6 +347,8 @@
 
   var MAX_ERROR_REPORTS = 50;
   var MAX_ERROR_CHARS = 500;
+  var MAX_ACTION_CHARS = 120;
+  var MAX_TARGET_CHARS = 200;
 
   function setupFrontendErrorReporting() {
     if (window._msuiFrontendErrorBound || typeof window.addEventListener !== "function") return;
@@ -364,57 +366,67 @@
         new Promise(function (resolve) {
           resolve(api.record_frontend_error(text, tgt));
         }).catch(function () { /* 静默忽略，绝不引发二次报错 */ });
-      } catch (e) { /* 静默忽略 */ }
+      } catch (_err) { /* 静默忽略 */ }
     }
 
     window.addEventListener("error", function (event) {
-      var msg = "";
-      var target = "";
-      if (event) {
-        if (event.message) msg = event.message;
-        else if (event.error) msg = event.error.message || String(event.error);
-        if (event.filename) {
-          target = event.filename + (event.lineno ? ":" + event.lineno : "");
+      try {
+        var msg = "";
+        var target = "";
+        if (event) {
+          if (event.message) msg = event.message;
+          else if (event.error) msg = event.error.message || String(event.error);
+          if (event.filename) {
+            target = event.filename + (event.lineno ? ":" + event.lineno : "");
+          }
         }
-      }
-      report(msg || "未知前端错误", target);
+        report(msg || "未知前端错误", target);
+      } catch (_err) { /* 静默忽略，绝不引发二次报错 */ }
     });
 
     window.addEventListener("unhandledrejection", function (event) {
-      var reason = event ? event.reason : "";
-      var msg = reason && typeof reason === "object" && "message" in reason
-        ? reason.message
-        : String(reason == null ? "未处理的异步错误" : reason);
-      report(msg || "未处理的异步错误", "unhandledrejection");
+      try {
+        var reason = event ? event.reason : "";
+        var msg = reason && typeof reason === "object" && "message" in reason
+          ? reason.message
+          : String(reason == null ? "未处理的异步错误" : reason);
+        report(msg || "未处理的异步错误", "unhandledrejection");
+      } catch (_err) { /* 静默忽略，绝不引发二次报错 */ }
     });
   }
 
   window.msuiRecordAction = function (action, target, detail) {
     try {
-      if (!action) return;
+      if (action == null) return;
+      var act = String(action).slice(0, MAX_ACTION_CHARS);
+      if (!act) return;
       var api = window.pywebview && window.pywebview.api;
       if (!api || typeof api.record_action !== "function") return;
+      var tgt = target == null ? "" : String(target).slice(0, MAX_TARGET_CHARS);
+      var payload = detail === undefined ? null : detail;
       new Promise(function (resolve) {
-        resolve(api.record_action(action, target || "", detail || null));
+        resolve(api.record_action(act, tgt, payload));
       }).catch(function () { /* 静默忽略 */ });
-    } catch (e) { /* 静默忽略 */ }
+    } catch (_err) { /* 静默忽略 */ }
   };
 
   function setupActionDelegation() {
     if (document._msuiActionDelegationBound || typeof document.addEventListener !== "function") return;
     document._msuiActionDelegationBound = true;
     document.addEventListener("click", function (event) {
-      var raw = event && event.target;
-      var node = raw && typeof raw.closest === "function" ? raw : (raw && raw.parentElement);
-      if (!node || typeof node.closest !== "function") return;
-      var targetEl = node.closest("[data-msui-action]");
-      if (!targetEl) return;
-      var action = targetEl.getAttribute("data-msui-action");
-      if (!action) return;
-      var target = targetEl.getAttribute("data-msui-target") || targetEl.id || "";
-      if (typeof window.msuiRecordAction === "function") {
-        window.msuiRecordAction(action, target, null);
-      }
+      try {
+        var raw = event && event.target;
+        var node = raw && typeof raw.closest === "function" ? raw : (raw && raw.parentElement);
+        if (!node || typeof node.closest !== "function") return;
+        var targetEl = node.closest("[data-msui-action]");
+        if (!targetEl) return;
+        var action = targetEl.getAttribute("data-msui-action");
+        if (!action) return;
+        var target = targetEl.getAttribute("data-msui-target") || targetEl.id || "";
+        if (typeof window.msuiRecordAction === "function") {
+          window.msuiRecordAction(action, target, null);
+        }
+      } catch (_err) { /* 静默忽略 */ }
     });
   }
 
