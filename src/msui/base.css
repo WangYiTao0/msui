@@ -1277,6 +1277,153 @@ body.app .bulk-bar.floating { bottom: calc(var(--space-5) + 28px); }
   display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2);
 }
 
+/* ---- 首次零门槛空态引导卡 .empty-state（0.19.0 起） ----
+   居中柔和容器，包含标题、简短说明与操作按钮区；本体不写 display 以兼容 hidden 收放。 */
+.empty-state {
+  text-align: center;
+  padding: var(--space-6) var(--space-5);
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--card-inner-glow), var(--card-shadow);
+}
+.empty-state > * + * { margin-top: var(--space-3); }
+.empty-state .empty-state-title,
+.empty-state h2,
+.empty-state h3 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+.empty-state .empty-state-desc,
+.empty-state p {
+  max-width: 44ch;
+  margin-inline: auto;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+.empty-state .actions,
+.empty-state .empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* ---- 结果直达提示条 .result-bar（0.19.0 起） ----
+   左侧结果说明 + 右侧「打开文件 / 打开目录」按钮组，窄窗自动换行不溢出。 */
+.result-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--wash);
+  color: var(--text);
+  line-height: 1.5;
+}
+.result-bar > * + * { margin-top: 0; }
+.result-bar.ok {
+  background: var(--ok-bg);
+  border-color: var(--border);
+  color: var(--ok);
+}
+.result-bar.warn {
+  background: var(--warn-bg);
+  border-color: var(--border);
+  color: var(--warn);
+}
+.result-bar-text {
+  flex: 1 1 20ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.result-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 1 auto;
+}
+.result-bar .actions {
+  gap: var(--space-2);
+  flex: 0 1 auto;
+}
+
+/* ---- 异步确认弹窗与帮助/更新日志弹窗 .msui-dialog / .msui-help-dialog（0.19.0 起） ----
+   基于原生 <dialog> + showModal()；遵循 dialog 纪律，本体不写 display，按钮行复用 .actions。 */
+.msui-dialog {
+  padding: var(--space-5);
+}
+.msui-dialog > * + * { margin-top: var(--space-3); }
+.msui-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.msui-dialog-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+.msui-dialog-summary {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.msui-dialog-details {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--win);
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.msui-dialog-details li + li { margin-top: var(--space-1); }
+.msui-dialog-actions {
+  justify-content: flex-end;
+  margin-top: var(--space-4);
+}
+.msui-help-dialog {
+  max-width: min(600px, calc(100vw - var(--space-6)));
+}
+.msui-help-section {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+.msui-help-section h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: var(--space-2);
+}
+.msui-help-steps,
+.msui-help-changelog {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.msui-help-steps li + li,
+.msui-help-changelog li + li { margin-top: var(--space-1); }
+.msui-help-item-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
 /* ---- 窄窗（< 900px）：左栏退到上面 ----
    定宽左栏在窄窗里会把主区挤到只剩一条，改成上下排：.cols 竖排，左栏的右边线
    换成下边线、最高 40vh 自己滚（不然参数一多就把主区挤没了）。

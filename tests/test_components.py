@@ -174,11 +174,243 @@ def test_ui_js_lands_with_banner_and_passes_a11y_and_hex_gates(tmp_path):
     first_line = landed.read_text(encoding="utf-8").splitlines()[0]
     assert first_line.startswith("/* msui ") and first_line.endswith(" */")
     # 关键 API 与输入法守卫都在
-    for token in ("msui", "toast", "openDrawer", "closeDrawer", "closeAllMenus", "isComposing"):
+    for token in (
+        "msui",
+        "toast",
+        "openDrawer",
+        "closeDrawer",
+        "closeAllMenus",
+        "confirmAction",
+        "openHelpModal",
+        "closeHelpModal",
+        "data-help-open",
+        "isComposing",
+    ):
         assert token in UI_JS
     assert gate._ime_enter_problems(UI_JS, "ui.js") == []
-    # ui.js 自己也不含字面十六进制色值
+    # ui.js 自己也不含字面十六进制色值，且绝不调用阻塞式原生 confirm()/alert()/prompt()
     assert not gate.HEX_LITERAL_RE.findall(UI_JS)
+    assert not re.search(r"\b(?:window\.)?(?:confirm|alert|prompt)\s*\(", UI_JS)
+
+
+def test_v019_baseline_ui_styles_use_tokens_and_keep_dialog_discipline():
+    """v0.19.0 基线样式（.empty-state / .result-bar / .msui-dialog / .msui-help-dialog）
+    全走 var(--token)、零硬编码色值、不破坏 dialog/hidden 与 .card 节奏规则。"""
+    empty_block = _rule_block(".empty-state")
+    assert "var(--border)" in empty_block
+    assert "var(--card)" in empty_block
+    assert "display:" not in empty_block
+
+    result_block = _rule_block(".result-bar")
+    assert "display: flex" in result_block
+    assert "flex-wrap: wrap" in result_block
+    assert "var(--border)" in result_block
+    assert "var(--wash)" in result_block
+    assert _rule_pos(".result-bar > * + *") > _rule_pos(".card > * + *")
+    assert "margin-top: 0" in _rule_block(".result-bar > * + *")
+
+    result_ok = _rule_block(".result-bar.ok")
+    assert "var(--ok-bg)" in result_ok and "var(--ok)" in result_ok
+
+    result_warn = _rule_block(".result-bar.warn")
+    assert "var(--warn-bg)" in result_warn and "var(--warn)" in result_warn
+
+    dlg_block = _rule_block(".msui-dialog")
+    help_block = _rule_block(".msui-help-dialog")
+    assert "display:" not in dlg_block
+    assert "display:" not in help_block
+    assert "var(--space-5)" in dlg_block
+    assert "var(--space-6)" in help_block
+
+    details_block = _rule_block(".msui-dialog-details")
+    assert "var(--win)" in details_block
+    assert "var(--border-subtle)" in details_block
+
+    for block in (
+        empty_block,
+        result_block,
+        result_ok,
+        result_warn,
+        dlg_block,
+        help_block,
+        details_block,
+        _rule_block(".msui-dialog-title"),
+        _rule_block(".msui-dialog-summary"),
+        _rule_block(".msui-help-section"),
+    ):
+        assert not gate.HEX_LITERAL_RE.findall(block)
+        assert not re.search(r"\b(?:rgba?|hsla?)\(", block)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="需要 node 校验 ui.js 语法与弹窗运行时")
+def test_ui_js_syntax_and_confirm_help_modal_runtime_via_node():
+    """用 node --check 校验语法，并用 Node VM 真跑 confirmAction / openHelpModal / data-help-open。"""
+    ui_js_path = str(PKG_DIR / "ui.js")
+    chk = subprocess.run(["node", "--check", ui_js_path], capture_output=True, text=True)
+    assert chk.returncode == 0, chk.stderr or chk.stdout
+
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const code = fs.readFileSync(process.argv[1], "utf8");
+
+let docListeners = {};
+
+function makeEl(tag, attrs = {}) {
+  const listeners = {};
+  const el = {
+    tagName: tag.toUpperCase(),
+    attrs: { ...attrs },
+    children: [],
+    className: attrs.class || "",
+    textContent: "",
+    innerHTML: "",
+    hidden: false,
+    disabled: false,
+    open: false,
+    focused: false,
+    classList: { contains: (c) => (el.className || "").split(/\s+/).includes(c) },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k] ?? null; },
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    dispatch(type, ev = {}) { (listeners[type] || []).forEach((fn) => fn(ev)); },
+    appendChild(child) { child.parent = this; this.children.push(child); return child; },
+    remove() {
+      if (this.parent) {
+        const i = this.parent.children.indexOf(this);
+        if (i >= 0) this.parent.children.splice(i, 1);
+        this.parent = null;
+      }
+    },
+    get firstElementChild() { return this.children[0] || null; },
+    focus() { ctx.document.activeElement = this; this.focused = true; },
+    contains(other) {
+      if (other === this) return true;
+      return this.children.some((c) => c.contains && c.contains(other));
+    },
+    findAll(pred) {
+      let out = [];
+      for (const c of this.children) {
+        if (pred(c)) out.push(c);
+        if (c.findAll) out = out.concat(c.findAll(pred));
+      }
+      return out;
+    },
+    closest() { return null; },
+  };
+  if (tag.toLowerCase() === "dialog") {
+    el.showModal = function () { this.open = true; };
+    el.close = function (rv) {
+      if (!this.open) return;
+      this.returnValue = rv || "";
+      this.open = false;
+      this.dispatch("close");
+    };
+  }
+  return el;
+}
+
+const body = makeEl("body");
+const triggerBtn = makeEl("button");
+body.appendChild(triggerBtn);
+
+const existingHelp = makeEl("dialog", { class: "msui-dialog msui-help-dialog" });
+body.appendChild(existingHelp);
+
+const helpTrigger = makeEl("button", { "data-help-open": "#existing-help" });
+helpTrigger.closest = (sel) => (sel === "[data-help-open]" ? helpTrigger : null);
+body.appendChild(helpTrigger);
+
+const ctx = {
+  window: {},
+  Promise,
+  Date,
+  setTimeout,
+  clearTimeout,
+  document: {
+    readyState: "complete",
+    body,
+    documentElement: makeEl("html"),
+    activeElement: triggerBtn,
+    createElement: (tag) => makeEl(tag),
+    createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt), contains: () => false }),
+    contains: (node) => node === body || body.contains(node),
+    querySelector(sel) {
+      if (sel === "#existing-help") return existingHelp;
+      return null;
+    },
+    querySelectorAll: () => [],
+    addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
+  },
+};
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(code, ctx);
+
+(async () => {
+  // 1. confirmAction(danger: true) 点击确认返回 true，按钮套用 danger 类，关闭后清理并恢复焦点
+  triggerBtn.focused = false;
+  ctx.document.activeElement = triggerBtn;
+  const p1 = ctx.msui.confirmAction({
+    title: "确认覆盖",
+    summary: "将覆盖已有文件",
+    details: ["文件 A", "文件 B"],
+    confirmLabel: "覆盖",
+    cancelLabel: "保留",
+    danger: true,
+  });
+  const dlgs1 = body.findAll((n) => n.tagName === "DIALOG" && n.getAttribute("data-msui-confirm-dialog") === "true");
+  if (dlgs1.length !== 1 || !dlgs1[0].open) throw new Error("confirmAction 未打开 dialog");
+  const okBtn = dlgs1[0].findAll((n) => n.getAttribute && n.getAttribute("data-msui-confirm-ok") === "true")[0];
+  const lis = dlgs1[0].findAll((n) => n.tagName === "LI");
+  if (!okBtn || okBtn.className !== "danger") throw new Error("danger:true 确认按钮应带 danger 类");
+  if (lis.length !== 2) throw new Error("details 应渲染 2 个条目");
+  okBtn.dispatch("click");
+  const r1 = await p1;
+  if (r1 !== true) throw new Error("点击确认应返回 true");
+  if (body.contains(dlgs1[0])) throw new Error("关闭后应清理动态 confirm dialog");
+  if (ctx.document.activeElement !== triggerBtn) throw new Error("关闭后应恢复焦点");
+
+  // 2. confirmAction ESC 取消（原生 close）返回 false
+  const p2 = ctx.msui.confirmAction({ title: "删除确认", summary: "不可撤销" });
+  const dlg2 = body.findAll((n) => n.tagName === "DIALOG" && n.getAttribute("data-msui-confirm-dialog") === "true")[0];
+  const okBtn2 = dlg2.findAll((n) => n.getAttribute && n.getAttribute("data-msui-confirm-ok") === "true")[0];
+  if (okBtn2.className !== "primary") throw new Error("非 danger 确认按钮应带 primary 类");
+  dlg2.close();
+  const r2 = await p2;
+  if (r2 !== false) throw new Error("ESC / 原生 close 应返回 false");
+
+  // 3. openHelpModal / closeHelpModal 渲染双区块并支持关闭清理
+  const helpDlg = ctx.msui.openHelpModal({
+    title: "使用说明与更新日志",
+    version: "v1.0.0",
+    intro: "快速上手",
+    steps: ["第一步", "第二步"],
+    changelog: ["新增功能 A"],
+    closeLabel: "知道了",
+  });
+  if (!helpDlg || !helpDlg.open || !helpDlg.classList.contains("msui-help-dialog")) {
+    throw new Error("openHelpModal 未正确打开 msui-help-dialog");
+  }
+  if (helpDlg.findAll((n) => n.tagName === "OL").length !== 1) throw new Error("缺少有序列表 steps");
+  if (helpDlg.findAll((n) => n.tagName === "UL").length !== 1) throw new Error("缺少更新日志 ul");
+  if (ctx.msui.closeHelpModal() !== true) throw new Error("closeHelpModal 应返回 true");
+  if (body.contains(helpDlg)) throw new Error("动态 help dialog 关闭后应清理");
+
+  // 4. 声明式 data-help-open 打开已有 dialog，关闭后保留原 DOM 并恢复焦点
+  helpTrigger.focused = false;
+  docListeners.click[0]({ target: helpTrigger, preventDefault() {} });
+  if (!existingHelp.open) throw new Error("data-help-open 未调用已有 dialog 的 showModal()");
+  if (ctx.msui.closeHelpModal() !== true) throw new Error("closeHelpModal 应能关闭声明式 help dialog");
+  if (!body.contains(existingHelp)) throw new Error("声明式已有 dialog 关闭后不应被移除");
+  if (ctx.document.activeElement !== helpTrigger) throw new Error("声明式 help dialog 关闭后应恢复焦点");
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+"""
+    res = subprocess.run(["node", "-e", script, ui_js_path], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr or res.stdout
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="需要 node 运行 ui.js 行为测试")

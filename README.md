@@ -15,7 +15,7 @@ requirements 里写一行钉版本的 wheel URL，无需任何凭据；**升级 
 两处版本号**：
 
 ```
-msui @ https://github.com/WangYiTao0/msui/releases/download/v0.18.0/msui-0.18.0-py3-none-any.whl
+msui @ https://github.com/WangYiTao0/msui/releases/download/v0.19.0/msui-0.19.0-py3-none-any.whl
 ```
 
 另外两个工具的去处按宿主平台的接入契约分工：**`pyinstaller` 也进
@@ -74,7 +74,7 @@ from msui.testing import SmokeDriver
 # 本仓钉死的 msui 版本，与 requirements 里 wheel URL 的版本号一致，升级
 # msui 时两处一起改。冒烟据此断言横幅——钉死常量证明「产物带的确实是钉的
 # 这一版」；改读 importlib.metadata 只是回显装了哪版、永远绿，证明不了钉住。
-MSUI_PINNED = "0.18.0"
+MSUI_PINNED = "0.19.0"
 APP_VERSION = "1.0.0"
 
 
@@ -2254,6 +2254,34 @@ class Api:
 生成前用 `--check` 看一遍；缺例子的节会被点名，例如
 `docs/件数.md:12: 「2. 件数怎么算」这一节没有例子`。
 
+## 从 0.18.x 升到 0.19.0
+
+- 更新 msui wheel URL 与 `MSUI_PINNED` 到 `0.19.0`，启动时重新 `copy_assets`。
+- 100% 向后兼容，新增小程序体验必选基线共用交互件与样式（全部基于原生 `<dialog>` / `var(--token)`，深浅双主题自动生效）：
+  - **异步确认弹窗 `msui.confirmAction(options)`**：基于 `<dialog class="msui-dialog">` + `showModal()`，返回 `Promise<boolean>`（ESC / 取消返回 `false`，确认返回 `true`，绝不阻塞 WebView2 消息循环）。支持 `{ title, summary, details, confirmLabel = "确定", cancelLabel = "取消", danger = false }`；`danger: true` 自动套用 `button.danger` 危险样式。
+    ```js
+    const ok = await msui.confirmAction({
+      title: "确认覆盖已有输出文件？",
+      summary: "本次操作将覆盖目标目录中 3 个同名文件，且不可撤销。",
+      details: ["输出目录：D:/Export/2026-12", "影响文件数：3 个"],
+      confirmLabel: "确认覆盖",
+      danger: true,
+    });
+    if (!ok) return;
+    ```
+  - **帮助与更新日志弹窗 `msui.openHelpModal(options)` / `msui.closeHelpModal()`**：以「使用步骤（有序列表）」+「本版更新（What's New）」双区块渲染到 `<dialog class="msui-dialog msui-help-dialog">`，支持 ESC / 按钮关闭；亦支持声明式 `<button data-help-open="#help-dialog">` 打开已有 `<dialog>`。
+    ```js
+    msui.openHelpModal({
+      title: "使用说明与更新日志",
+      version: "v1.2.0",
+      intro: "三步完成数据校验与导出。",
+      steps: ["选择待处理目录", "点击「开始校验」查看结果", "确认无误后导出报告"],
+      changelog: ["新增一键打开导出目录", "优化异常提示文案"],
+    });
+    ```
+  - **首次零门槛空态引导卡 `.empty-state`**：居中柔和容器，放置标题（`<h2>`/`<h3>`/`.empty-state-title`）、简短说明（`<p>`/`.empty-state-desc`）与操作按钮区（`.actions` / `.empty-state-actions`）。
+  - **结果直达提示条 `.result-bar`（`.result-bar.ok` / `.result-bar.warn`）**：左侧结果说明（`.result-bar-text`）+ 右侧「打开文件 / 打开目录」按钮组（`.result-bar-actions` 或 `.actions`），窄窗自动换行不溢出。
+
 ## 从 0.17.x 升到 0.18.0
 
 - 更新 msui wheel URL 与 `MSUI_PINNED` 到 `0.18.0`，启动时重新 `copy_assets`。
@@ -2444,7 +2472,7 @@ class Api:
 ```text
 本项目界面使用 msui（共享 UI 运行时与样式，pywebview + WebView2）。约定如下：
 1. 安装：requirements 里写一行钉版本 wheel URL（升级 = 只改版本号）：
-   msui @ https://github.com/WangYiTao0/msui/releases/download/v0.18.0/msui-0.18.0-py3-none-any.whl
+   msui @ https://github.com/WangYiTao0/msui/releases/download/v0.19.0/msui-0.19.0-py3-none-any.whl
    另加一行 pyinstaller（宿主平台接入契约要求它进 requirements，CI 打包
    要用）；pytest 不进 requirements，CI 测试步内现装。
 2. 页面（HTML/CSS/JS）放本仓 pages/ 目录。启动三步：page_dir() 定位页面目录
@@ -2593,6 +2621,11 @@ class Api:
     .sticky-left / .sticky-right、勾选行 tr.checked / 锁定行 tr.locked、批量操作条
     .bulk-bar（收放靠 hidden，不写 display）、骨架屏 .skeleton 与增强空态
     .empty.compact / .empty-actions。
+    0.19.0 起 ui.js 新增异步确认弹窗 msui.confirmAction({ title, summary, details,
+    confirmLabel, cancelLabel, danger }) -> Promise<boolean>、帮助与更新日志弹窗
+    msui.openHelpModal({ title, version, intro, steps, changelog, closeLabel }) /
+    msui.closeHelpModal() 及声明式 data-help-open；base.css 新增首次空态引导卡
+    .empty-state 与结果直达提示条 .result-bar（.ok / .warn）。
 25. 视觉设计准则（见仓库根目录 DESIGN.md，与总程序主壳同源对齐）：
     遵循 Apple macOS 原生质感——三层表面明度阶梯（侧栏 --side / 画布 --win /
     浮卡 --card）、1px 光学发丝边框 + 顶部内高光（--card-inner-glow）+ 双层环境
