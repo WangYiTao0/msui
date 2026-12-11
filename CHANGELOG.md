@@ -2,6 +2,14 @@
 
 本文件记录 `msui` 各版本的用户可见改动。
 
+## [0.19.0] - 2026-12-11
+
+### 新增与改进
+
+- **非阻塞异步二次确认弹窗（`msui.confirmAction`）**：基于原生 `<dialog class="msui-dialog">` + `showModal()` 返回 `Promise<boolean>`，支持影响摘要与明细列表、危险操作样式（`danger: true`）与关闭后焦点恢复，彻底替代会阻塞 WebView2 消息循环的原生 `confirm()`。
+- **帮助与更新说明弹窗（`msui.openHelpModal` / `msui.closeHelpModal`）**：以「使用步骤 + 本版更新（What's New）」双区呈现，支持声明式 `data-help-open` 触发与 ESC/遮罩关闭。
+- **首次零门槛空态卡与结果直达条样式**：在 `base.css` 新增 `.empty-state` 与 `.result-bar`（含 `.ok` / `.warn`），全量使用 `var(--token)`，深浅双主题自动生效。
+
 ## [0.18.0] - 2026-12-10
 
 ### 新增与改进
