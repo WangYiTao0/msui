@@ -20,6 +20,7 @@
 
   var MAX_TOASTS = 4;
   var DEFAULT_DURATION = 3500;
+  var TOAST_TONES = { info: true, ok: true, warn: true, error: true, neutral: true };
   var CLOSE_SVG =
     '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">' +
     '<path d="M4 4l8 8M12 4l-8 8"/></svg>';
@@ -55,7 +56,8 @@
         : Object.assign({ tone: "info" }, input || {});
     var titleText = opts.title || "";
     var descText = opts.desc || "";
-    var tone = opts.tone || "info";
+    var rawTone = typeof opts.tone === "string" ? opts.tone.trim() : "";
+    var tone = Object.prototype.hasOwnProperty.call(TOAST_TONES, rawTone) ? rawTone : "info";
     var duration;
     if (opts.duration === Infinity) {
       duration = 0;
@@ -68,9 +70,11 @@
     var stack = ensureToastStack();
     if (!stack) return { close: function () {}, el: null };
     while (stack.children.length >= MAX_TOASTS) {
+      var prevLen = stack.children.length;
       var oldest = stack.firstElementChild;
       if (oldest && typeof oldest._msuiClose === "function") oldest._msuiClose();
       else if (oldest) oldest.remove();
+      if (stack.children.length >= prevLen) break;
     }
 
     var el = document.createElement("div");
@@ -205,7 +209,14 @@
     ) {
       dlg._msuiReturnFocus = document.activeElement;
     }
-    if (!dlg.open) dlg.showModal();
+    if (!dlg.open) {
+      try {
+        dlg.showModal();
+      } catch (_err) {
+        dlg._msuiReturnFocus = null;
+        return false;
+      }
+    }
     return true;
   }
 
@@ -370,7 +381,12 @@
         finish(false);
         return;
       }
-      dlg.showModal();
+      try {
+        dlg.showModal();
+      } catch (_err) {
+        finish(false);
+        return;
+      }
       if (isDanger && typeof cancelBtn.focus === "function") {
         cancelBtn.focus();
       }
@@ -532,7 +548,12 @@
       cleanup();
       return null;
     }
-    dlg.showModal();
+    try {
+      dlg.showModal();
+    } catch (_err) {
+      cleanup();
+      return null;
+    }
     return dlg;
   }
 
@@ -558,7 +579,15 @@
         if (activeHelp && activeHelp.dlg === dlg) activeHelp = null;
       });
     }
-    if (!dlg.open) dlg.showModal();
+    if (!dlg.open) {
+      try {
+        dlg.showModal();
+      } catch (_err) {
+        if (activeHelp && activeHelp.dlg === dlg) activeHelp = null;
+        dlg._msuiReturnFocus = null;
+        return false;
+      }
+    }
     return true;
   }
 
@@ -625,6 +654,10 @@
       }
     });
 
+    document.addEventListener("pointercancel", function () {
+      backdropDownTarget = null;
+    });
+
     document.addEventListener("click", function (event) {
       var rawTarget = event.target;
       var target =
@@ -671,6 +704,7 @@
       if (
         rawTarget &&
         rawTarget === backdropDownTarget &&
+        rawTarget.open !== false &&
         rawTarget.tagName === "DIALOG" &&
         rawTarget.classList &&
         (rawTarget.classList.contains("drawer") ||

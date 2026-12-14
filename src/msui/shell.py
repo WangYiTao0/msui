@@ -197,7 +197,7 @@ def purge_stale_webview_storage(storage: Path, version: str) -> bool:
         if storage.exists():
             shutil.rmtree(storage)
         storage.mkdir(parents=True, exist_ok=True)
-        stamp.write_text(version, encoding="utf-8")
+        stamp.write_text(version, encoding="utf-8", newline="\n")
     except OSError:
         _log.debug("webview 缓存清理失败，降级不崩", exc_info=True)
         return False

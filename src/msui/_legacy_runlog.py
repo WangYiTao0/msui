@@ -74,7 +74,9 @@ class RunLog:
     ) -> None:
         self._lock = threading.Lock()
         self._file_lock = threading.Lock()
-        self._pending_writes: deque[tuple[dt.datetime, str, str, str]] = deque()
+        self._pending_writes: deque[tuple[dt.datetime, str, str, str]] = deque(
+            maxlen=max(int(max_lines), 1000)
+        )
         self._file_warned = False
         self._lines: deque[dict] = deque(maxlen=max_lines)
         self._runs: OrderedDict[int, dict] = OrderedDict()  # id → {..., "rev": 最后变化的序号}
@@ -103,16 +105,33 @@ class RunLog:
         self._flush_pending_writes()
 
     def _flush_pending_writes(self) -> None:
-        """持文件锁顺序排空待写队列：每弹一条仅短持内存锁，慢盘不阻塞 since()。"""
+        """持文件锁顺序排空待写队列：每批仅短持内存锁，慢盘不阻塞 since()。
+
+        积压多条且未覆盖 ``_append_file`` 时按天合并一次写盘，降低高频写入的文件开关开销。
+        """
+        can_batch = (
+            type(self)._append_file is RunLog._append_file
+            and "_append_file" not in self.__dict__
+        )
         with self._file_lock:
             while True:
                 with self._lock:
                     if not self._pending_writes:
                         return
-                    now, level, run_name, text = self._pending_writes.popleft()
-                error = self._append_file(now, level, run_name, text)
-                if error is not None:
-                    self._warn_file_once(error)
+                    if not can_batch or len(self._pending_writes) == 1:
+                        batch = [self._pending_writes.popleft()]
+                    else:
+                        batch = list(self._pending_writes)
+                        self._pending_writes.clear()
+                if len(batch) == 1 or not can_batch:
+                    for now, level, run_name, text in batch:
+                        error = self._append_file(now, level, run_name, text)
+                        if error is not None:
+                            self._warn_file_once(error)
+                else:
+                    error = self._append_file_batch(batch)
+                    if error is not None:
+                        self._warn_file_once(error)
 
     def _append_line(self, now: dt.datetime, level: str, text: str) -> None:
         """内存里追加一行（调用方持有内存锁）。"""
@@ -208,6 +227,8 @@ class RunLog:
         """
         seq = int(seq or 0)
         with self._lock:
+            if seq >= self._seq:
+                return {"lines": [], "runs": [], "last": self._seq}
             lines = [dict(line) for line in self._lines if line["seq"] > seq]
             runs = [
                 {k: v for k, v in run.items() if k != "rev"}
@@ -225,16 +246,22 @@ class RunLog:
         day = day or self._clock().date()
         return self.log_dir / f"{day.isoformat()}.log"
 
+    @staticmethod
+    def _format_file_block(
+        now: dt.datetime, level: str, run_name: str, text: str
+    ) -> str:
+        header = f"{now:%Y-%m-%d %H:%M:%S} [{LEVEL_LABELS[level]}]"
+        if run_name:
+            header += f" {run_name}"
+        return header + "\n" + "".join(f"{_INDENT}{part}\n" for part in text.split("\n"))
+
     def _append_file(
         self, now: dt.datetime, level: str, run_name: str, text: str
     ) -> OSError | None:
         """追加一条进当天的文件（调用方持有文件锁）；写不进返回那个 OSError，不抛。"""
         path = self.log_file_path(now.date())
         assert path is not None
-        header = f"{now:%Y-%m-%d %H:%M:%S} [{LEVEL_LABELS[level]}]"
-        if run_name:
-            header += f" {run_name}"
-        block = header + "\n" + "".join(f"{_INDENT}{part}\n" for part in text.split("\n"))
+        block = self._format_file_block(now, level, run_name, text)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             # newline=""：写进去的就是 \n，不在 Windows 上被换成 \r\n
@@ -243,6 +270,30 @@ class RunLog:
         except OSError as error:
             return error
         return None
+
+    def _append_file_batch(
+        self, batch: list[tuple[dt.datetime, str, str, str]]
+    ) -> OSError | None:
+        """按天分段合并追加多条日志（调用方持有文件锁）；任一段失败返回首个 OSError。"""
+        first_error: OSError | None = None
+        i, n = 0, len(batch)
+        while i < n:
+            day = batch[i][0].date()
+            chunks = [self._format_file_block(*batch[i])]
+            i += 1
+            while i < n and batch[i][0].date() == day:
+                chunks.append(self._format_file_block(*batch[i]))
+                i += 1
+            path = self.log_file_path(day)
+            assert path is not None
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("a", encoding="utf-8", newline="") as f:
+                    f.write("".join(chunks))
+            except OSError as error:
+                if first_error is None:
+                    first_error = error
+        return first_error
 
 
 def read_log_file(path: str | Path) -> list[dict]:

@@ -32,6 +32,7 @@ markdown-it-py，程序运行时可以直接用。
 from __future__ import annotations
 
 import argparse
+import contextlib
 import html
 import json
 import os
@@ -520,7 +521,7 @@ def build(src_dir: Path, out_dir: Path, *, check_only: bool = False,
         return 0
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, text in written.items():
-        (out_dir / name).write_text(text, encoding="utf-8")
+        (out_dir / name).write_text(text, encoding="utf-8", newline="\n")
         echo(f"✓ {out_dir / name}")
     return 0
 
@@ -632,8 +633,16 @@ def open_doc(path: str | os.PathLike, anchor: str = "", *,
     把 ``file:`` 地址交给系统时 ``#锚`` 常被丢掉，所以带锚点时先写一张临时跳转页、打开它
     再跳过去。``opener`` 默认 :func:`webbrowser.open`，测试里换成假浏览器。
     """
-    target = Path(path).resolve()
-    if not target.is_file():
+    try:
+        target = Path(path).resolve()
+        exists = target.is_file()
+    except (OSError, ValueError):
+        return {
+            "opened": False,
+            "url": "",
+            "message": "说明文档路径无效或无法访问，暂时无法打开。请重试或联系维护者。",
+        }
+    if not exists:
         return {
             "opened": False,
             "url": "",
@@ -643,7 +652,7 @@ def open_doc(path: str | os.PathLike, anchor: str = "", *,
     try:
         launch = _redirect_page(url).as_uri() if anchor and sys.platform == "win32" else url
         opened = (opener or webbrowser.open)(launch)
-    except OSError:
+    except (OSError, webbrowser.Error):
         return {
             "opened": False,
             "url": url,
@@ -679,11 +688,25 @@ def _redirect_page(url: str) -> Path:
     _cleanup_old_redirects(folder)
     # 每次一张新跳转页：连点两份文档时，前一次的浏览器还没读到跳转页也不会被后一次改掉。
     fd, name = tempfile.mkstemp(prefix="open-", suffix=".html", dir=folder)
-    os.close(fd)
     page = Path(name)
     safe_json_url = json.dumps(url).replace("<", "\\u003c")
-    page.write_text('<!doctype html><meta charset="utf-8">'
-                    f"<script>location.replace({safe_json_url})</script>", encoding="utf-8")
+    payload = (
+        '<!doctype html><meta charset="utf-8">'
+        f"<script>location.replace({safe_json_url})</script>"
+    ).encode("utf-8")
+    try:
+        try:
+            fh = os.fdopen(fd, "wb")
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+            raise
+        with fh:
+            fh.write(payload)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            page.unlink()
+        raise
     return page
 
 

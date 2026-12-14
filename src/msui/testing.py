@@ -759,7 +759,7 @@ def format_base_redefinitions(offenders: Mapping[Path, list[str]]) -> str:
 # 这些属于 code review。role / aria-hidden 的取值按浏览器的口径不分大小写。
 # ---------------------------------------------------------------------------
 
-_A11Y_SUFFIXES = (".html", ".js")
+_A11Y_SUFFIXES = (".html", ".htm", ".js")
 _IME_GUARD_BEFORE = 6
 _IME_GUARD_AFTER = 2
 _ENTER_RE = re.compile(
@@ -788,7 +788,8 @@ def a11y_problems(
         return [f"{root}: 页面目录不存在"]
     problems: list[str] = []
     for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.suffix not in _A11Y_SUFFIXES:
+        suffix = path.suffix.lower()
+        if not path.is_file() or suffix not in _A11Y_SUFFIXES:
             continue
         if path.name in skipped_names:
             continue
@@ -798,7 +799,7 @@ def a11y_problems(
         except UnicodeDecodeError:
             problems.append(f"{rel}: 不是 UTF-8 编码，读不了——另存为 UTF-8（页面文件一律 UTF-8）")
             continue
-        if path.suffix == ".js":
+        if suffix == ".js":
             problems += _ime_enter_problems(text, rel)
         else:
             checker = _A11yHtmlChecker(rel)
@@ -998,7 +999,7 @@ def _spec_and_ico_problems(root: Path) -> list[str]:
     for spec in specs:
         try:
             tree = ast.parse(spec.read_text(encoding="utf-8"), filename=str(spec))
-        except SyntaxError as exc:
+        except (SyntaxError, UnicodeDecodeError) as exc:
             problems.append(f"{spec.name} 读不了：{exc}")
             continue
         exes = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
