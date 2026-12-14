@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import datetime as dt
 import errno
-import fcntl
 import logging
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ class _FixedClock:
         return self.current
 
 
-# ── _legacy_runlog ───────────────────────────────────────────────────────────
+# ── _legacy_runlog（开发态装了 mskit，常规测试不覆盖无 mskit 回退模块） ─────
 
 
 def test_legacy_runlog_runs_trimming_and_since_cursor() -> None:
@@ -112,6 +113,7 @@ def test_legacy_runlog_write_failure_warns_once_and_describes_errors(tmp_path: P
     assert len(warn_lines) == 1
     assert "日志路径不是可用目录" in warn_lines[0]["text"]
 
+    # 直接核对面向业务用户的中文错误文案映射（防英文 errno/路径泄露）
     assert _legacy_runlog._describe_write_error(PermissionError("denied")) == "没有写入权限"
     assert _legacy_runlog._describe_write_error(FileNotFoundError("gone")) == "目录不存在或已被移除"
     assert _legacy_runlog._describe_write_error(OSError(errno.ENOSPC, "full")) == "磁盘空间不足"
@@ -119,50 +121,48 @@ def test_legacy_runlog_write_failure_warns_once_and_describes_errors(tmp_path: P
     assert _legacy_runlog._describe_write_error(OSError(errno.EIO, "io")) == "磁盘写入异常"
 
 
-def test_legacy_runlog_handler_maps_levels_and_swallows_emit_errors() -> None:
+def test_legacy_runlog_handler_maps_levels_and_swallows_emit_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     log = _legacy_runlog.RunLog(clock=_FixedClock(dt.datetime(2026, 12, 14, 12, 0, 0)))
     handler = _legacy_runlog.RunLogHandler(log)
     logger = logging.getLogger("test.msui.legacy_runlog_guard")
-    logger.handlers = [handler]
-    logger.propagate = False
-    logger.setLevel(logging.DEBUG)
-    try:
-        logger.debug("dbg")
-        logger.info("inf")
-        logger.warning("wrn")
-        logger.error("err")
-        logger.critical("crt")
-        assert [(x["level"], x["text"]) for x in log.since(0)["lines"]] == [
-            ("info", "dbg"),
-            ("info", "inf"),
-            ("warn", "wrn"),
-            ("error", "err"),
-            ("error", "crt"),
-        ]
+    monkeypatch.setattr(logger, "handlers", [handler])
+    monkeypatch.setattr(logger, "propagate", False)
+    monkeypatch.setattr(logger, "level", logging.DEBUG)
 
-        handled: list[logging.LogRecord] = []
-        handler.handleError = handled.append  # type: ignore[method-assign]
+    logger.debug("dbg")
+    logger.info("inf")
+    logger.warning("wrn")
+    logger.error("err")
+    logger.critical("crt")
+    assert [(x["level"], x["text"]) for x in log.since(0)["lines"]] == [
+        ("info", "dbg"),
+        ("info", "inf"),
+        ("warn", "wrn"),
+        ("error", "err"),
+        ("error", "crt"),
+    ]
 
-        def boom_log(*_args: object, **_kw: object) -> None:
-            raise RuntimeError("boom")
+    handled: list[logging.LogRecord] = []
+    handler.handleError = handled.append  # type: ignore[method-assign]
 
-        broken = _legacy_runlog.RunLog()
-        broken.log = boom_log  # type: ignore[method-assign]
-        handler.runlog = broken
-        logger.info("trigger")
-        assert len(handled) == 1
-    finally:
-        logger.handlers.clear()
+    def boom_log(*_args: object, **_kw: object) -> None:
+        raise RuntimeError("boom")
+
+    broken = _legacy_runlog.RunLog()
+    broken.log = boom_log  # type: ignore[method-assign]
+    handler.runlog = broken
+    logger.info("trigger")
+    assert len(handled) == 1
 
 
 # ── _legacy_single_instance ──────────────────────────────────────────────────
 
 
-def test_legacy_single_instance_posix_lock_and_fail_open(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(_legacy_single_instance, "_held", [])
-    assert _legacy_single_instance.mutex_name("demo") == "Local\\msui-demo"
-    assert _legacy_single_instance.lock_path("demo").name == "msui-demo.lock"
-
+@pytest.mark.skipif(os.name != "posix", reason="flock 锁文件是 POSIX 侧实现")
+def test_legacy_single_instance_posix_flock_and_non_contention_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fcntl = pytest.importorskip("fcntl")
     lock_file = tmp_path / "msui-demo.lock"
     first = _legacy_single_instance._acquire_posix(lock_file)
     assert first is not None
@@ -183,44 +183,55 @@ def test_legacy_single_instance_posix_lock_and_fail_open(tmp_path: Path, monkeyp
         _legacy_single_instance._acquire_posix(lock_file)
     assert exc_info.value.errno == errno.EOPNOTSUPP
 
-    assert _legacy_single_instance.acquire("demo", acquire_lock=lambda _: object()) is True
-    assert len(_legacy_single_instance._held) == 1
-    assert _legacy_single_instance.acquire("demo", acquire_lock=lambda _: None) is False
+
+def test_legacy_single_instance_acquire_names_and_fail_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_legacy_single_instance, "_held", [])
+    assert _legacy_single_instance.mutex_name("demo") == "Local\\msui-demo"
+    assert _legacy_single_instance.lock_path("demo").name == "msui-demo.lock"
+
     def fail_acquire(_app_id: str) -> object | None:
         raise PermissionError("denied")
 
+    assert _legacy_single_instance.acquire("demo", acquire_lock=lambda _: object()) is True
+    assert len(_legacy_single_instance._held) == 1
+    assert _legacy_single_instance.acquire("demo", acquire_lock=lambda _: None) is False
     assert _legacy_single_instance.acquire("demo", acquire_lock=fail_acquire) is True
 
 
 def test_legacy_single_instance_raise_existing_window_branches() -> None:
     called: list[int] = []
-    assert _legacy_single_instance.raise_existing_window(
-        "窗", platform="darwin", find_window=lambda _: 123, set_foreground=lambda h: bool(called.append(h) or True)
-    ) is False
-    assert called == []
 
-    assert _legacy_single_instance.raise_existing_window(
-        "窗", platform="win32", find_window=lambda _: 0, set_foreground=lambda h: bool(called.append(h) or True)
-    ) is False
-    assert called == []
+    def record_raise(hwnd: int) -> bool:
+        called.append(hwnd)
+        return True
 
-    assert _legacy_single_instance.raise_existing_window(
-        "窗", platform="win32", find_window=lambda _: 42, set_foreground=lambda h: called.append(h) is None
-    ) is True
-    assert called == [42]
-
-    def explode(_arg: object) -> int:
+    def explode(_title: str) -> int:
         raise OSError("win32 api failed")
 
     assert _legacy_single_instance.raise_existing_window(
-        "窗", platform="win32", find_window=explode, set_foreground=lambda _: True
+        "窗", platform="darwin", find_window=lambda _: 123, set_foreground=record_raise
+    ) is False
+    assert _legacy_single_instance.raise_existing_window(
+        "窗", platform="win32", find_window=lambda _: 0, set_foreground=record_raise
+    ) is False
+    assert called == []
+
+    assert _legacy_single_instance.raise_existing_window(
+        "窗", platform="win32", find_window=lambda _: 42, set_foreground=record_raise
+    ) is True
+    assert called == [42]
+
+    assert _legacy_single_instance.raise_existing_window(
+        "窗", platform="win32", find_window=explode, set_foreground=record_raise
     ) is False
 
 
 # ── bridge & resources edge cases ────────────────────────────────────────────
 
 
-def test_serializer_releases_lock_on_base_exception_and_asset_path_fallback() -> None:
+def test_serializer_releases_lock_on_base_exception_and_asset_path_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     records: list[tuple[str, str]] = []
 
     class _Recorder:
@@ -239,7 +250,8 @@ def test_serializer_releases_lock_on_base_exception_and_asset_path_fallback() ->
     assert serializer.run(lambda: "ok", action="next_task") == {"busy": False, "data": "ok"}
     assert records == [("next_task", "ok")]
 
-    # 不存在的资产名返回包目录路径（不抛异常、不返 None），交由读取方报错
+    # 非冻结态下不存在的资产名返回包目录路径（不抛异常、不返 None），交由读取方报错
+    monkeypatch.delattr(sys, "_MEIPASS", raising=False)
     missing = resources.asset_path("nonexistent-guard-asset.css")
     assert missing == resources._package_dir() / "nonexistent-guard-asset.css"
     assert not missing.exists()
