@@ -275,17 +275,42 @@ _LIGHT_THEME_SELECTOR = ':root[data-theme="light"]'
 _BLOCK_RE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 
 
+def _iter_top_level_blocks(css: str):
+    """按花括号深度只产出顶层非 @ 规则块 (head, body)，跳过 @media 等嵌套块。"""
+    cleaned = _CSS_COMMENT_RE.sub("", css)
+    i, n = 0, len(cleaned)
+    while i < n:
+        brace = cleaned.find("{", i)
+        if brace == -1:
+            break
+        head = cleaned[i:brace].strip()
+        depth = 1
+        j = brace + 1
+        while j < n and depth > 0:
+            ch = cleaned[j]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            j += 1
+        body = cleaned[brace + 1 : j - 1]
+        i = j
+        if head and not head.startswith("@"):
+            yield head, body
+
+
 def _split_override(override_css: str) -> tuple[str, str]:
-    """把 override 文本按规则块拆成（`:root` 层生效的块, 浅色层生效的块）。
+    """把 override 文本按顶层规则块拆成（`:root` 层生效的块, 浅色层生效的块）。
 
     选择器列表里有 `:root[data-theme="light"]` 的块进第二份；有别的选择器
     （`:root` 本身）的块进第一份。两个主题都要换色时写的
-    `:root, :root[data-theme="light"] { … }` 两份都进。
+    `:root, :root[data-theme="light"] { … }` 两份都进。嵌套在 `@media (...)`
+    里的块不归入顶层默认主题。
     """
     light_key = _normalize_selector(_LIGHT_THEME_SELECTOR)
     plain: list[str] = []
     light: list[str] = []
-    for head, block in _BLOCK_RE.findall(_CSS_COMMENT_RE.sub("", override_css)):
+    for head, block in _iter_top_level_blocks(override_css):
         selectors = {_normalize_selector(part) for part in head.split(",") if part.strip()}
         if light_key in selectors:
             light.append(block)
@@ -522,6 +547,11 @@ def format_contrast_failures(
 # `#fff` / `#ffff` / `#ffffff` / `#ffffff80`（带 alpha）都要抓到，所以是
 # 3–8 位的宽形态；`\b` 挡住「第#12条」这类两位数字引用。
 HEX_LITERAL_RE = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b")
+COLOR_FUNC_LITERAL_RE = re.compile(r"\b(?:rgba?|hsla?)\(\s*\d[^)]*\)", re.IGNORECASE)
+_URL_ANCHOR_ATTR_RE = re.compile(
+    r"""(?i)\b(?:href|src)\s*=\s*(?:"[^"]*#[^"]*"|'[^']*#[^']*')"""
+)
+_CSS_URL_ANCHOR_RE = re.compile(r"""(?i)\burl\(\s*["']?#[^)"']*["']?\s*\)""")
 
 SCANNED_SUFFIXES = (".html", ".css", ".js")
 
@@ -534,25 +564,59 @@ OVERRIDE_CSS_NAME = "override.css"
 ALLOWED_HEX_FILE_NAMES: tuple[str, ...] = (*ASSET_NAMES, OVERRIDE_CSS_NAME)
 
 
+def _is_excluded(path: Path, scan_dir: Path, exclude_dirs: Collection[str | Path]) -> bool:
+    if not exclude_dirs:
+        return False
+    resolved_path = path.resolve()
+    resolved_root = scan_dir.resolve()
+    for raw in exclude_dirs:
+        candidate = Path(raw)
+        target = candidate.resolve() if candidate.is_absolute() else (resolved_root / candidate).resolve()
+        if resolved_path == target or resolved_path.is_relative_to(target):
+            return True
+    return False
+
+
+def _read_utf8_for_gate(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path} 不是合法 UTF-8 文本，无法执行样式闸门扫描：{exc}") from exc
+
+
+def _strip_non_color_noise(text: str, suffix: str) -> str:
+    cleaned = text
+    if suffix == ".css":
+        cleaned = _CSS_COMMENT_RE.sub("", cleaned)
+    elif suffix in (".html", ".htm"):
+        cleaned = _HTML_COMMENT_RE.sub("", cleaned)
+    cleaned = _URL_ANCHOR_ATTR_RE.sub("", cleaned)
+    cleaned = _CSS_URL_ANCHOR_RE.sub("", cleaned)
+    return cleaned
+
+
 def scan_stray_hex(
     scan_dir: Path,
     *,
     allowed_names: Collection[str] = ALLOWED_HEX_FILE_NAMES,
     suffixes: Collection[str] = SCANNED_SUFFIXES,
+    exclude_dirs: Collection[str | Path] = (),
 ) -> dict[Path, list[str]]:
-    """递归扫 `scan_dir` 下的前端文件，返回 `{文件路径: [游离 hex, …]}`。
+    """递归扫 `scan_dir` 下的前端文件，返回 `{文件路径: [游离色值, …]}`。
 
-    改色永远只有一处要改——token 文件（或 override）之外出现手写 hex 就算
-    违规。空字典 = 干净，测试直接断言这一点。扫描目录与允许清单都由调用方
-    显式给出：这里不猜「前端文件在哪」，也不隐式豁免任何路径。
+    改色永远只有一处要改——token 文件（或 override）之外出现手写 hex / rgb() / hsl()
+    就算违规。空字典 = 干净，测试直接断言这一点。扫描目录与允许清单都由调用方显式给出：
+    这里不猜「前端文件在哪」，也不隐式豁免任何路径；需跳过生成物目录时显式传 `exclude_dirs`。
     """
+    normalized_suffixes = {s.lower() for s in suffixes}
     offenders: dict[Path, list[str]] = {}
     for path in sorted(scan_dir.rglob("*")):
-        if not path.is_file() or path.suffix not in suffixes:
+        if not path.is_file() or path.suffix.lower() not in normalized_suffixes:
             continue
-        if path.name in allowed_names:
+        if path.name in allowed_names or _is_excluded(path, scan_dir, exclude_dirs):
             continue
-        matches = HEX_LITERAL_RE.findall(path.read_text(encoding="utf-8"))
+        cleaned = _strip_non_color_noise(_read_utf8_for_gate(path), path.suffix.lower())
+        matches = HEX_LITERAL_RE.findall(cleaned) + COLOR_FUNC_LITERAL_RE.findall(cleaned)
         if matches:
             offenders[path] = matches
     return offenders
@@ -637,22 +701,24 @@ def scan_base_redefinitions(
     *,
     skipped_names: Collection[str] = ASSET_NAMES,
     base_css: str | None = None,
+    exclude_dirs: Collection[str | Path] = (),
 ) -> dict[Path, list[str]]:
     """递归扫 `scan_dir`，返回 `{文件路径: [重定义了的 base.css 选择器, …]}`。
 
     受检的是消费者**自己的**样式：每一份 .css（layout.css 或任意名，含
     override.css——它本该只有 `:root`）与每份 .html 里的内联 `<style>` 块。
     跳过的只有 copy_assets 落下的包内副本（`skipped_names`，默认
-    ASSET_NAMES）。空字典 = 干净。
+    ASSET_NAMES）以及调用方显式指定的 `exclude_dirs`。空字典 = 干净。
     """
     offenders: dict[Path, list[str]] = {}
     for path in sorted(scan_dir.rglob("*")):
-        if not path.is_file() or path.name in skipped_names:
+        if not path.is_file() or path.name in skipped_names or _is_excluded(path, scan_dir, exclude_dirs):
             continue
-        if path.suffix == ".css":
-            css = path.read_text(encoding="utf-8")
-        elif path.suffix == ".html":
-            html = _HTML_COMMENT_RE.sub("", path.read_text(encoding="utf-8"))
+        suffix = path.suffix.lower()
+        if suffix == ".css":
+            css = _read_utf8_for_gate(path)
+        elif suffix in (".html", ".htm"):
+            html = _HTML_COMMENT_RE.sub("", _read_utf8_for_gate(path))
             css = "\n".join(_STYLE_BLOCK_RE.findall(html))
         else:
             continue
@@ -966,13 +1032,24 @@ def _spec_and_ico_problems(root: Path) -> list[str]:
     return problems
 
 
+def _collect_str_constants(node: ast.AST) -> list[str]:
+    """按源码从左到右的 DFS 顺序提取字符串常量（避免 ast.walk 的 BFS 顺序把 Path(SPECPATH) / "assets" / "icon.ico" 倒序）。"""
+    if isinstance(node, ast.Constant):
+        return [node.value] if isinstance(node.value, str) else []
+    parts: list[str] = []
+    for child in ast.iter_child_nodes(node):
+        parts.extend(_collect_str_constants(child))
+    return parts
+
+
 def _spec_icon_path(icon: ast.expr, tree: ast.Module) -> str | None:
     """读 spec 里 icon= 指向的仓内相对路径；读不出回 None。
 
     只认约定写法：字符串常量依次拼成路径——``os.path.join(SPECPATH, "assets",
-    "icon.ico")``、``"assets/icon.ico"``（反斜杠也认）、``f"{SPECPATH}/assets/icon.ico"``；
-    ``icon=ICON`` 这种变量追到 spec 顶层对它的唯一一次赋值。表达式不是单个字面量时
-    （开头是 SPECPATH 这类），去掉拼出来的前导 ``/``——它本来接在仓根后面。
+    "icon.ico")``、``Path(SPECPATH) / "assets" / "icon.ico"``、``"assets/icon.ico"``
+    （反斜杠也认）、``f"{SPECPATH}/assets/icon.ico"``；``icon=ICON`` 这种变量追到
+    spec 顶层对它的唯一一次赋值。表达式不是单个字面量时（开头是 SPECPATH 这类），
+    去掉拼出来的前导 ``/``——它本来接在仓根后面。
     """
     if isinstance(icon, ast.Name):
         assigned = [node.value for node in tree.body if isinstance(node, ast.Assign)
@@ -980,7 +1057,7 @@ def _spec_icon_path(icon: ast.expr, tree: ast.Module) -> str | None:
         if len(assigned) != 1:
             return None
         icon = assigned[0]
-    parts = [n.value for n in ast.walk(icon) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    parts = _collect_str_constants(icon)
     if not parts:
         return None
     rel = re.sub(r"/+", "/", "/".join(parts).replace("\\", "/"))

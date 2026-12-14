@@ -21,7 +21,10 @@ Ctrl 快捷键助手，消费者 opt-in）、`ui.js`（Toast / Drawer / Menu 交
 """
 from __future__ import annotations
 
+import atexit
+import contextlib
 import logging
+import os
 import re
 import shutil
 import stat
@@ -131,13 +134,44 @@ def version_banner() -> str:
     return f"/* msui {msui.get_version()} */\n"
 
 
+def _write_text_atomic(dest: Path, content: str) -> None:
+    """原子覆写文本文件：内容一致时跳过写盘，否则写同目录临时文件后 os.replace。"""
+    payload = content.encode("utf-8")
+    try:
+        if dest.is_file() and dest.read_bytes() == payload:
+            return
+    except OSError:
+        pass
+    fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".tmp")
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        tmp.write_text(content, encoding="utf-8")
+        os.replace(tmp, dest)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
+
+
+def _cleanup_temp_dir(staging: Path) -> None:
+    if not staging.exists():
+        return
+    for item in [staging, *staging.rglob("*")]:
+        if item.is_symlink():
+            continue
+        with contextlib.suppress(OSError):
+            item.chmod(item.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR)
+    shutil.rmtree(staging, ignore_errors=True)
+
+
 def _copy_assets_into(target_dir: Path) -> None:
     """把全部静态资产覆盖复制进 `target_dir`（头部加版本横幅）；
     任何一步失败原样抛 OSError。"""
     banner = version_banner()
     for name in ASSET_NAMES:
         source_text = asset_path(name).read_text(encoding="utf-8")
-        (target_dir / name).write_text(banner + source_text, encoding="utf-8")
+        _write_text_atomic(target_dir / name, banner + source_text)
 
 
 def copy_assets(page_dir: str | Path, *, tempdir_fallback: bool = False) -> Path:
@@ -191,15 +225,9 @@ def copy_assets(page_dir: str | Path, *, tempdir_fallback: bool = False) -> Path
             child.chmod(child.stat().st_mode | stat.S_IWUSR)
         _copy_assets_into(serve_dir)
     except Exception:
-        for item in [staging, *staging.rglob("*")]:
-            if item.is_symlink():
-                continue
-            try:
-                item.chmod(item.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR)
-            except OSError:
-                pass
-        shutil.rmtree(staging, ignore_errors=True)
+        _cleanup_temp_dir(staging)
         raise
+    atexit.register(_cleanup_temp_dir, staging)
     _log.info("tempdir 后备生效，页面改从 %s 端出", serve_dir)
     return serve_dir
 

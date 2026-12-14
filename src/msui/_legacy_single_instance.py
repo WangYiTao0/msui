@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import errno
 import logging
+import re
 import sys
 import tempfile
 from collections.abc import Callable
@@ -46,6 +47,15 @@ _log = logging.getLogger(__name__)
 
 # Windows 命名 mutex 的名字前缀：`Local\` = 当前登录会话内唯一。
 MUTEX_PREFIX = "Local\\msui-"
+_APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
+def _validate_app_id(app_id: str) -> str:
+    if not isinstance(app_id, str) or not _APP_ID_RE.fullmatch(app_id):
+        raise ValueError(
+            f"app_id 非法：{app_id!r}（仅允许小写字母、数字、连字符和下划线，且以字母或数字开头）"
+        )
+    return app_id
 
 # CreateMutexW 之后 GetLastError 的这个值 = 名字已被别人建过（winerror.h）。
 ERROR_ALREADY_EXISTS = 183
@@ -59,7 +69,7 @@ AcquireLock = Callable[[str], object | None]
 
 def mutex_name(app_id: str) -> str:
     """Windows 命名 mutex 的完整名字。app_id 用 miniprog.toml 的 id（全局唯一）。"""
-    return f"{MUTEX_PREFIX}{app_id}"
+    return f"{MUTEX_PREFIX}{_validate_app_id(app_id)}"
 
 
 def lock_path(app_id: str) -> Path:
@@ -67,7 +77,7 @@ def lock_path(app_id: str) -> Path:
 
     文件本身留不留在盘上无所谓——判据是 flock 持没持住，不是文件存不存在。
     """
-    return Path(tempfile.gettempdir()) / f"msui-{app_id}.lock"
+    return Path(tempfile.gettempdir()) / f"msui-{_validate_app_id(app_id)}.lock"
 
 
 def _acquire_posix(path: Path) -> object | None:
@@ -132,6 +142,7 @@ def acquire(
     platform/acquire_lock 可注入，纯粹为了在开发机上测出 Windows 的分支选择；
     真实运行一个都不传。
     """
+    _validate_app_id(app_id)
     if acquire_lock is None:
         resolved_platform = platform if platform is not None else sys.platform
         if resolved_platform == "win32":

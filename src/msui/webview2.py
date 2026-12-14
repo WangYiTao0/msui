@@ -42,6 +42,7 @@ take place"）——标准用户即可，不做任何提权尝试。
 """
 from __future__ import annotations
 
+import http.client
 import shutil
 import subprocess
 import sys
@@ -149,8 +150,9 @@ def read_registry_pv_default(hive: str, subkey: str) -> str | None:
     import winreg
 
     root = winreg.HKEY_LOCAL_MACHINE if hive == "HKLM" else winreg.HKEY_CURRENT_USER
+    access = winreg.KEY_READ | getattr(winreg, "KEY_WOW64_64KEY", 0)
     try:
-        with winreg.OpenKey(root, subkey) as key:
+        with winreg.OpenKey(root, subkey, 0, access) as key:
             value, _ = winreg.QueryValueEx(key, "pv")
     except OSError:
         # 键不存在 / 没权限 —— 都算"这个位置没有"，不是程序错误。
@@ -171,21 +173,25 @@ def download_bootstrapper_default(url: str, target: Path) -> None:
             open(target, "wb") as fh,
         ):
             shutil.copyfileobj(response, fh)
-    except (urllib.error.URLError, urllib.error.HTTPError, OSError) as exc:
+    except (urllib.error.URLError, urllib.error.HTTPError, http.client.HTTPException, OSError) as exc:
         raise BootstrapperDownloadError(str(exc)) from exc
 
 
 def run_installer_default(command: Sequence[str]) -> int:
     """真实子进程调用：跑 bootstrapper 的 `/silent /install`。
 
-    非提权进程跑它就是 per-user 安装、不弹 UAC——不做任何提权处理（`shell=False`，
-    `creationflags` 全默认）。
+    非提权进程跑它就是 per-user 安装、不弹 UAC——不做任何提权处理（`shell=False`）；
+    Windows 上附加 `CREATE_NO_WINDOW` 避免 `console=False` 小程序闪出黑框。
     """
+    kwargs: dict[str, object] = {}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
         completed = subprocess.run(  # noqa: S603 - command 由本模块拼装，参数是模块常量
             list(command),
             timeout=_INSTALL_TIMEOUT_SECONDS,
             check=False,
+            **kwargs,
         )
     except (OSError, subprocess.TimeoutExpired):
         # 连起都起不来（比如文件被杀软删了）或静默安装超时——归一化成非零退出码，
@@ -207,7 +213,8 @@ def is_webview2_installed(*, read_registry: RegistryReader = read_registry_pv_de
     """
     for hive, subkey in REGISTRY_LOCATIONS:
         value = read_registry(hive, subkey)
-        if value and value != "0.0.0.0":  # noqa: S104 - 版本哨兵值，不是网络绑定地址
+        stripped = value.strip() if isinstance(value, str) else ""
+        if stripped and stripped != "0.0.0.0":  # noqa: S104 - 版本哨兵值，不是网络绑定地址
             return True
     return False
 
@@ -285,7 +292,7 @@ def ensure_webview2(
                 installed_now=False,
                 error=WebView2Error(
                     kind=ERR_DOWNLOAD_FAILED,
-                    message=f"WebView2 安装程序下载失败，请检查网络连接后重试；{_RETRY_SUFFIX}",
+                    message=f"界面运行组件（WebView2）安装程序下载失败，请检查网络连接后重试；{_RETRY_SUFFIX}",
                 ),
             )
 
@@ -297,7 +304,7 @@ def ensure_webview2(
                 error=WebView2Error(
                     kind=ERR_INSTALL_FAILED,
                     message=(
-                        f"WebView2 安装未完成（安装程序返回码 {returncode}）；{_RETRY_SUFFIX}"
+                        f"界面运行组件（WebView2）尚未安装完成，请重新运行安装程序或联系 IT 协助安装（错误编号 {returncode}）；{_RETRY_SUFFIX}"
                     ),
                 ),
             )
@@ -308,7 +315,7 @@ def ensure_webview2(
                 installed_now=False,
                 error=WebView2Error(
                     kind=ERR_STILL_MISSING,
-                    message=f"已尝试安装 WebView2，但检测仍未发现它；{_RETRY_SUFFIX}",
+                    message=f"已尝试安装界面运行组件（WebView2），但检测仍未发现它；{_RETRY_SUFFIX}",
                 ),
             )
 

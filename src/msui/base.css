@@ -152,7 +152,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
    1.16:1，够不到「焦点可见」的 3:1。--info 对窗底与卡片底都过文字档 4.5，作
    焦点环（控件档 3.0）有余量。:focus-visible 的特异性 (0,1,0) 压过上面
    input 那条的 outline: 0（0,0,1），所以不用改那条。 */
-:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* ---- 字段错误态（0.14.0 起）：页面给出错的输入框写 aria-invalid="true" ----
    描边换成 --error（对卡片底过文字档），读屏同时念「无效」。必须写在上面
@@ -615,7 +615,7 @@ button.chip.on:disabled:hover { background: var(--wash); color: var(--text); }
 .search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 /* 焦点环画在外框上：里面是无边框的输入框，环画在它身上会贴着图标、只圈半块。 */
 .search input:focus-visible { outline: 0; }
-.search:has(input:focus-visible) { outline: 2px solid var(--info); outline-offset: 2px; }
+.search:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* ---- 图标按钮 button.icon：只放一个图标的正方形按钮 ----
    `<button class="icon" aria-label="上移"><svg viewBox="0 0 16 16" fill="none"
@@ -792,7 +792,7 @@ button.switch[aria-checked="true"]::after {
    那条全局焦点环，这里自己带。 */
 .step[tabindex] { cursor: pointer; }
 .step[tabindex]:hover { border-color: var(--border-hover); }
-.step:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.step:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* ---- 读数卡 .kpis / .kpi：主区一排「小标签 + 大数字 + 单位 + 副行」 ----
    `<div class="kpis"><div class="card kpi"><div class="lbl">候选</div>
@@ -857,7 +857,7 @@ button.switch[aria-checked="true"]::after {
   padding: 6px var(--space-3); cursor: pointer;
 }
 .runlog-head:hover { background: var(--wash); }
-.runlog-head:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
+.runlog-head:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .runlog-head .tm, .runlog-line .tm {
   font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--muted);
 }
@@ -1165,7 +1165,7 @@ dialog.drawer > * + * { margin-top: 0; }
 .menu-item:hover { background: var(--wash); color: var(--text); }
 .menu-item:focus-visible {
   background: var(--wash); color: var(--text);
-  outline: 2px solid var(--info); outline-offset: -2px;
+  outline: 2px solid var(--focus-ring); outline-offset: -2px;
 }
 .menu-item:active { transform: none; }
 .menu-item.danger { color: var(--error); }

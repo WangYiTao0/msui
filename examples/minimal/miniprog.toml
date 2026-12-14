@@ -1,6 +1,6 @@
 # 宿主平台的接入文件（字段含义见宿主平台接入契约 §3）。本示例只为演示图标这一项，
 # 其余字段照契约写成最小可用的样子。
-id = "msui-minimal"
+id = "msui-example-minimal"
 name = "msui 最小示例"
 category = "gui"
 entry = "app.exe"

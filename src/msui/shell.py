@@ -190,7 +190,7 @@ def purge_stale_webview_storage(storage: Path, version: str) -> bool:
     try:
         if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == version:
             return False
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         _log.debug("读 webview 版本戳失败，按「戳不匹配」处理", exc_info=True)
 
     try:

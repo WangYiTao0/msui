@@ -465,9 +465,40 @@ def test_generated_doc_has_color_scheme_focus_ring_and_clear_heading_scale(tmp_p
     assert code == 0, text
     page = (out / "index.html").read_text(encoding="utf-8")
     assert "color-scheme:dark" in page and "color-scheme:light" in page
-    assert ":focus-visible{outline:2px solid var(--info)" in page
+    assert ":focus-visible{outline:2px solid var(--focus-ring)" in page
     assert "::selection{background:var(--text);color:var(--win)}" in page
     assert "nav a.cur::selection{background:var(--on-brand);color:var(--brand)}" in page
     h1_size = int(re.search(r"h1\{[^}]*font-size:(\d+)px", page).group(1))
     h2_size = int(re.search(r"h2\{[^}]*font-size:(\d+)px", page).group(1))
     assert h1_size / h2_size >= 1.25
+
+
+def test_redirect_page_escapes_script_close_tag():
+    """P2-9：URL/锚点中含 </script> 时转义 < 为 \\u003c，防止提前闭合脚本标签。"""
+    evil_url = "file:///tmp/doc.html#</script><script>alert(1)</script>"
+    page = docgen._redirect_page(evil_url)
+    try:
+        html_text = page.read_text(encoding="utf-8")
+        assert "</script><script>" not in html_text
+        assert "\\u003c/script>" in html_text
+    finally:
+        page.unlink(missing_ok=True)
+
+
+def test_rewrite_links_falls_back_on_cross_drive_relpath_valueerror(tmp_path, monkeypatch):
+    """P2-9：Windows 跨盘符 os.path.relpath 抛 ValueError 时回退到 file:// URI，不中断文档生成。"""
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    extra = tmp_path / "other.txt"
+    extra.write_text("hi", encoding="utf-8")
+    page_md = docs / "README.md"
+    page_md.write_text("# 标题\n\n[外部](../other.txt)\n", encoding="utf-8")
+
+    def cross_drive(*_args, **_kwargs):
+        raise ValueError("path is on mount 'D:', start on mount 'C:'")
+
+    monkeypatch.setattr(docgen.os.path, "relpath", cross_drive)
+    page = docgen.Page(src=page_md, out_name="index.html", title="标题")
+    rewritten = docgen._rewrite_links('<a href="../other.txt#sec">外部</a>', page, tmp_path / "out", {})
+    assert extra.resolve().as_uri() in rewritten
+    assert "#sec" in rewritten
