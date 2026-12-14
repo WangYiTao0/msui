@@ -938,3 +938,17 @@ class _GuardSpy:
     def raise_existing_window(self, title: str) -> bool:
         self.raised.append(title)
         return True
+
+
+def test_purge_stale_webview_storage_recovers_from_corrupt_stamp_bytes(tmp_path):
+    """P1-11：page-version.txt 被写坏成非 UTF-8 乱码字节时不得抛 UnicodeDecodeError 阻断开窗。"""
+    storage = tmp_path / "webview"
+    storage.mkdir()
+    (storage / "page-version.txt").write_bytes(b"\xff\xfe\x80invalid")
+    (storage / "old-cache.dat").write_text("stale", encoding="utf-8")
+
+    purged = shell.purge_stale_webview_storage(storage, "0.19.0")
+
+    assert purged is True
+    assert (storage / "page-version.txt").read_text(encoding="utf-8") == "0.19.0"
+    assert not (storage / "old-cache.dat").exists()

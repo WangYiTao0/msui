@@ -857,12 +857,19 @@ def test_app_hidden_really_hides_even_over_author_display():
 
 
 def test_focus_ring_is_global_and_token_coloured():
-    """0.14.0 起焦点环不分版式：小窗里的输入框原来只靠 --border → --border-hover
-    换边（深色 1.26:1、浅色 1.16:1），够不到焦点可见的 3:1。"""
+    """0.14.0 起焦点环不分版式，0.16.0 起统一经 --focus-ring 消费。"""
     ring = rule(":focus-visible")
-    assert re.search(r"outline: 2px solid var\(--info\)", ring)
+    assert re.search(r"outline: 2px solid var\(--focus-ring\)", ring)
     assert "outline-offset: 2px" in ring
     assert "body.app :focus-visible" not in all_selectors(), "旧的只挂 body.app 的那条该删了"
+    # P1-10：base.css 所有 :focus-visible 轮廓均消费 --focus-ring（danger 用 --error，去轮廓用 outline: 0）
+    for sel in all_selectors():
+        if ":focus-visible" not in sel:
+            continue
+        body = rule(sel)
+        if "outline:" not in body or "outline: 0" in body or ".danger" in sel:
+            continue
+        assert "var(--focus-ring)" in body, f"{sel} 未消费 --focus-ring：{body}"
 
 
 # 新部件画出来的「前景 × 底」组合。每一条：规则里真用了那个前景 token（防止
@@ -888,8 +895,8 @@ WIDGET_PAIRS = (
     ("body.app .status", "muted", "win"),
     ("body.app .status", "border", "win"),
     ("body.app .rail", "border", "win"),
-    (":focus-visible", "info", "win"),
-    (":focus-visible", "info", "card"),
+    (":focus-visible", "focus-ring", "win"),
+    (":focus-visible", "focus-ring", "card"),
     # ---- 票 #22：列表页 / 设置页部件 ----
     ("th", "muted", "table-head"),
     (".grid tbody tr.sel", "brand", "card"),
@@ -954,8 +961,8 @@ WIDGET_PAIRS = (
     (".step .param > label", "text-dim", "card"),
     (".step[tabindex]:hover", "border-hover", "win"),
     (".step[tabindex]:hover", "border-hover", "card"),
-    (".step:focus-visible", "info", "win"),
-    (".step:focus-visible", "info", "card"),
+    (".step:focus-visible", "focus-ring", "win"),
+    (".step:focus-visible", "focus-ring", "card"),
     (".kpi .lbl", "muted", "card"),
     (".kpi .val", "text", "card"),
     (".kpi .val small", "muted", "card"),
@@ -976,7 +983,7 @@ WIDGET_PAIRS = (
     (".runlog-head .nm", "text", "win"),
     (".runlog-head .rs", "text-dim", "win"),
     (".runlog-run.error .rs", "error", "win"),
-    (".runlog-head:focus-visible", "info", "win"),
+    (".runlog-head:focus-visible", "focus-ring", "win"),
     (".runlog-line .lv", "info", "win"),
     (".runlog-line.warn .lv", "warn", "win"),
     (".runlog-line.error .lv", "error", "win"),
@@ -1539,7 +1546,7 @@ def test_runlog_group_head_is_a_clickable_four_column_row():
     assert len(re.search(r"grid-template-columns: ([^;]+);", head).group(1).split()) >= 4
     assert "cursor: pointer" in head
     assert "background: var(--wash)" in rule(".runlog-head:hover")
-    assert "outline: 2px solid var(--info)" in rule(".runlog-head:focus-visible")
+    assert "outline: 2px solid var(--focus-ring)" in rule(".runlog-head:focus-visible")
 
 
 def test_runlog_folded_group_keeps_its_result_to_one_line():
@@ -1593,7 +1600,7 @@ def test_search_box_draws_the_ring_on_the_box_not_on_the_bare_input():
     """搜索框是「图标 + 无边框输入框」拼成的一块：环画在外框上，里面的输入框不再画一圈。"""
     assert "outline: 0" in rule(".search input:focus-visible")
     ring = rule(".search:has(input:focus-visible)")
-    assert "outline: 2px solid var(--info)" in ring
+    assert "outline: 2px solid var(--focus-ring)" in ring
 
 
 def test_dark_tokens_declare_the_dark_color_scheme():

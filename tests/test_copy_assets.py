@@ -246,3 +246,30 @@ def test_tempdir_fallback_skips_symlinks_during_chmod(tmp_path, monkeypatch):
         assert (served / "tokens.css").is_file()
     finally:
         shutil.rmtree(served.parent, ignore_errors=True)
+
+
+def test_copy_assets_registers_atexit_cleanup_for_tempdir_fallback(tmp_path, monkeypatch):
+    """P2-8：tempdir_fallback 创建的临时目录注册 atexit 清理，防止 %TEMP% 永久泄漏。"""
+    page_dir = _make_page_dir(tmp_path)
+    registered: list[tuple[object, tuple]] = []
+    monkeypatch.setattr(
+        resources.atexit,
+        "register",
+        lambda fn, *args: registered.append((fn, args)),
+    )
+    real_copy_into = resources._copy_assets_into
+    first = {"done": False}
+
+    def fail_on_first(target):
+        if not first["done"]:
+            first["done"] = True
+            raise PermissionError("模拟只读页面目录")
+        return real_copy_into(target)
+
+    monkeypatch.setattr(resources, "_copy_assets_into", fail_on_first)
+    served = resources.copy_assets(page_dir, tempdir_fallback=True)
+    try:
+        assert any(args == (served.parent,) for _fn, args in registered)
+    finally:
+        resources._cleanup_temp_dir(served.parent)
+        assert not served.parent.exists()

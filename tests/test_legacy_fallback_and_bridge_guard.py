@@ -255,3 +255,14 @@ def test_serializer_releases_lock_on_base_exception_and_asset_path_fallback(
     missing = resources.asset_path("nonexistent-guard-asset.css")
     assert missing == resources._package_dir() / "nonexistent-guard-asset.css"
     assert not missing.exists()
+
+
+@pytest.mark.parametrize("bad_id", ["", "../escape", "a/b", "a\\b", "UPPER", "has space"])
+def test_legacy_single_instance_rejects_invalid_app_id(bad_id: str) -> None:
+    """P2-8：含路径分隔符、..、空白或非法字符的 app_id 必须在入口直接拒绝。"""
+    with pytest.raises(ValueError, match="app_id"):
+        _legacy_single_instance.acquire(bad_id)
+    with pytest.raises(ValueError, match="app_id"):
+        _legacy_single_instance.lock_path(bad_id)
+    with pytest.raises(ValueError, match="app_id"):
+        _legacy_single_instance.mutex_name(bad_id)

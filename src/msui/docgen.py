@@ -364,7 +364,7 @@ _CSS = """
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.7 "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;color:var(--text);background:var(--win)}
 ::selection{background:var(--text);color:var(--win)}
-:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 nav{position:fixed;top:0;left:0;bottom:0;width:270px;overflow:auto;background:var(--card);border-right:1px solid var(--border);padding:var(--space-4) var(--space-3);font-size:13.5px}
 nav a{display:block;padding:4px 8px;border-radius:5px;color:var(--text);text-decoration:none}
 nav a:hover{background:var(--card-hover)}
@@ -421,8 +421,20 @@ def _rewrite_links(body: str, page: Page, out_dir: Path, md_to_html: dict[Path, 
             return m.group(0)
         target, _ = local
         parts = urlsplit(link)
-        path = md_to_html.get(target) or os.path.relpath(target, out_dir.resolve()).replace(os.sep, "/")
-        new = urlunsplit(("", "", quote(path, safe="/._-"), parts.query, parts.fragment))
+        mapped = md_to_html.get(target)
+        if mapped is not None:
+            path = mapped
+            new = urlunsplit(("", "", quote(path, safe="/._-"), parts.query, parts.fragment))
+        else:
+            try:
+                path = os.path.relpath(target, out_dir.resolve()).replace(os.sep, "/")
+            except ValueError:
+                # Windows 跨盘符（如 C: 与 D:）无法算相对路径时回退为 file:// URI。
+                uri = target.resolve().as_uri()
+                suffix = (f"?{parts.query}" if parts.query else "") + (f"#{parts.fragment}" if parts.fragment else "")
+                new = uri + suffix
+            else:
+                new = urlunsplit(("", "", quote(path, safe="/._-"), parts.query, parts.fragment))
         return f'{attr}="{html.escape(new, quote=True)}"'
     # 代码块里的示例（<pre>…</pre>）原样保留，只改真链接。
     pieces = re.split(r"(<pre[\s>].*?</pre>)", body, flags=re.S)
@@ -669,8 +681,9 @@ def _redirect_page(url: str) -> Path:
     fd, name = tempfile.mkstemp(prefix="open-", suffix=".html", dir=folder)
     os.close(fd)
     page = Path(name)
+    safe_json_url = json.dumps(url).replace("<", "\\u003c")
     page.write_text('<!doctype html><meta charset="utf-8">'
-                    f"<script>location.replace({json.dumps(url)})</script>", encoding="utf-8")
+                    f"<script>location.replace({safe_json_url})</script>", encoding="utf-8")
     return page
 
 

@@ -199,3 +199,9 @@ def test_spec_icon_that_cannot_be_read_is_reported(tmp_path):
 def test_spec_icon_joined_outside_the_repo_is_reported(tmp_path):
     spec = 'import os\nexe = EXE(pyz, icon=os.path.join(SPECPATH, "..", "shared.ico"))\n'
     _only(gate.icon_problems(_repo(tmp_path / "repo", spec=spec)), "icon= 要指向仓内的 ico")
+
+
+def test_spec_icon_with_pathlib_division_preserves_segment_order(tmp_path):
+    """P1-9：Path(SPECPATH) / 'assets' / 'icon.ico' 必须按源码顺序拼成 assets/icon.ico，不能因 BFS 倒序。"""
+    spec = 'from pathlib import Path\nexe = EXE(pyz, icon=str(Path(SPECPATH) / "assets" / "icon.ico"))\n'
+    assert gate.icon_problems(_repo(tmp_path, spec=spec)) == []

@@ -349,3 +349,71 @@ def test_module_docstring_has_no_ticket_or_internal_references():
     assert not re.search(r"spec\s*#", doc, re.IGNORECASE)
     assert not re.search(r"\bP\d{2}\b", doc)  # 内部阶段代号形如 P + 两位数
     assert "github.com" not in doc.lower()  # 个人账号以仓库 URL 形态出现
+
+
+def test_is_webview2_installed_rejects_whitespace_only_pv():
+    """P1-8：注册表 pv 为纯空白字符串时不得误判为已安装。"""
+    assert is_webview2_installed(read_registry=lambda _h, _s: "   \t\n ") is False
+
+
+def test_download_bootstrapper_wraps_http_exception(tmp_path, monkeypatch):
+    """P1-8：弱网抛出 http.client.IncompleteRead 时转为 BootstrapperDownloadError，不裸抛。"""
+    import http.client
+    import msui.webview2 as webview2_module
+
+    def broken_open(*_args, **_kwargs):
+        raise http.client.IncompleteRead(b"partial", 100)
+
+    monkeypatch.setattr(webview2_module.urllib.request, "urlopen", broken_open)
+    with pytest.raises(BootstrapperDownloadError):
+        webview2_module.download_bootstrapper_default(BOOTSTRAPPER_URL, tmp_path / "setup.exe")
+
+
+def test_read_registry_pv_default_uses_key_wow64_64key_on_windows(monkeypatch):
+    """P1-8：Windows 下读注册表必须显式带 KEY_READ | KEY_WOW64_64KEY。"""
+    import types
+    import msui.webview2 as webview2_module
+
+    seen: list[tuple[object, ...]] = []
+
+    class _FakeKey:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+    fake_winreg = types.SimpleNamespace(
+        HKEY_LOCAL_MACHINE="HKLM_CONST",
+        HKEY_CURRENT_USER="HKCU_CONST",
+        KEY_READ=0x20019,
+        KEY_WOW64_64KEY=0x0100,
+        OpenKey=lambda root, subkey, reserved=0, access=0: (
+            seen.append((root, subkey, reserved, access)) or _FakeKey()
+        ),
+        QueryValueEx=lambda _key, _name: ("120.0.1", 1),
+    )
+    monkeypatch.setattr(webview2_module.sys, "platform", "win32")
+    monkeypatch.setitem(webview2_module.sys.modules, "winreg", fake_winreg)
+
+    assert webview2_module.read_registry_pv_default("HKLM", "SOFTWARE\\Test") == "120.0.1"
+    assert seen == [("HKLM_CONST", "SOFTWARE\\Test", 0, 0x20019 | 0x0100)]
+
+
+def test_run_installer_default_passes_create_no_window_on_windows(monkeypatch):
+    """P1-8：Windows 上运行静默安装程序必须传 CREATE_NO_WINDOW，防止闪出黑窗。"""
+    import msui.webview2 as webview2_module
+
+    captured: dict[str, object] = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        captured["kwargs"] = kwargs
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(webview2_module.sys, "platform", "win32")
+    monkeypatch.setattr(webview2_module.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    monkeypatch.setattr(webview2_module.subprocess, "run", fake_run)
+
+    assert run_installer_default(["setup.exe", "/silent", "/install"]) == 0
+    assert captured["kwargs"]["creationflags"] == 0x08000000

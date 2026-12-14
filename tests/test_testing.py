@@ -917,3 +917,49 @@ def test_composited_tint_surfaces_meet_wcag_aa_in_both_themes(
     assert contrast_ratio(merged["brand"], merged["on-brand"]) >= TEXT_MINIMUM
     for bg_name in ("brand", "brand-down"):
         assert contrast_ratio(merged["on-brand"], merged[bg_name]) >= CONTROL_MINIMUM
+
+
+def test_scan_stray_hex_catches_rgb_hsl_skips_anchors_and_supports_exclude_dirs(tmp_path: Path):
+    """P2-7：抓 rgb()/rgba()/hsl()、豁免注释与 URL #anchor、大小写无关后缀、支持 exclude_dirs 且报错非 UTF-8。"""
+    from msui.testing import _split_override, scan_base_redefinitions
+
+    # 1. rgb/rgba/hsl 被抓，注释与 href="#cafe" / url(#feed) 不误报
+    (tmp_path / "BAD.CSS").write_text(
+        "/* #123456 rgb(1,2,3) */\n"
+        ".a { color: rgba(255, 0, 0, 0.5); background: hsl(120, 50%, 50%); fill: url(#feed); }\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "index.HTML").write_text(
+        '<!-- #abcdef --><a href="#cafe">锚点</a>',
+        encoding="utf-8",
+    )
+    gen_dir = tmp_path / "docs"
+    gen_dir.mkdir()
+    (gen_dir / "index.html").write_text("<style>button { color: #ff0000; }</style>", encoding="utf-8")
+
+    offenders = scan_stray_hex(tmp_path, exclude_dirs=(gen_dir,))
+    assert list(offenders) == [tmp_path / "BAD.CSS"]
+    assert "rgba(255, 0, 0, 0.5)" in offenders[tmp_path / "BAD.CSS"]
+    assert "hsl(120, 50%, 50%)" in offenders[tmp_path / "BAD.CSS"]
+
+    redefs = scan_base_redefinitions(tmp_path, exclude_dirs=("docs",))
+    assert redefs == {}
+
+    # 2. 非 UTF-8 文件报清晰 ValueError
+    (tmp_path / "broken.css").write_bytes(b"\xff\xfe")
+    with pytest.raises(ValueError, match="UTF-8"):
+        scan_stray_hex(tmp_path, exclude_dirs=(gen_dir,))
+    (tmp_path / "broken.css").unlink()
+
+    # 3. _split_override 不把 @media 内的 :root 误归入默认深色层
+    override = """
+    :root { --brand: #112233; }
+    @media (prefers-contrast: more) {
+      :root { --brand: #998877; }
+    }
+    :root[data-theme="light"] { --brand: #445566; }
+    """
+    plain, light = _split_override(override)
+    assert "#112233" in plain
+    assert "#998877" not in plain
+    assert "#445566" in light
