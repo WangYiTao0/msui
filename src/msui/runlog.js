@@ -83,6 +83,7 @@
     var latest = null;  // 最新一组的 id
     var rows = [];      // 页面上的行，按先后：{node, run}
     var primed = false; // 首轮取回过了：之后到的才算「新到」
+    var timerId = null;
 
     function setCollapsed(on, save) {
       collapsed = on;
@@ -182,17 +183,47 @@
       var atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
       var alarm = false;
       for (i = 0; i < newRuns.length; i++) if (newRuns[i].status === "error") alarm = true;
+      var useFrag = typeof document.createDocumentFragment === "function";
+      var pendingTarget = null;
+      var pendingFrag = null;
+      function flushPending() {
+        if (pendingTarget && pendingFrag) {
+          pendingTarget.appendChild(pendingFrag);
+        }
+        pendingTarget = null;
+        pendingFrag = null;
+      }
       for (i = 0; i < items.length; i++) {
         var item = items[i];
-        if (item.line === undefined) { ensureGroup(item.run); continue; }
+        if (item.line === undefined) {
+          flushPending();
+          ensureGroup(item.run);
+          continue;
+        }
         var line = item.line;
         if (line.level === "warn" || line.level === "error") alarm = true;
         var row = lineNode(line);
         var owner = line.run !== null && line.run !== undefined && runs[line.run] ? line.run : null;
-        if (owner !== null) ensureGroup(owner).body.appendChild(row);
-        else list.appendChild(row);
+        var targetContainer;
+        if (owner !== null) {
+          if (!groups[owner]) flushPending();
+          targetContainer = ensureGroup(owner).body;
+        } else {
+          targetContainer = list;
+        }
+        if (useFrag) {
+          if (pendingTarget !== targetContainer) {
+            flushPending();
+            pendingTarget = targetContainer;
+            pendingFrag = document.createDocumentFragment();
+          }
+          pendingFrag.appendChild(row);
+        } else {
+          targetContainer.appendChild(row);
+        }
         rows.push({ node: row, run: owner });
       }
+      flushPending();
       trim();
       for (i = 0; i < newRuns.length; i++) paintGroup(newRuns[i].id);
       shown += lines.length;
@@ -221,21 +252,35 @@
     }
 
     function trim() {
-      while (rows.length > MAX_LINES) {
-        var gone = rows.shift();
-        gone.node.remove();
-        var id = gone.run;
-        if (id !== null && groups[id] && !groups[id].body.firstChild) {
-          groups[id].node.remove();
-          delete groups[id];
-          delete userSet[id];
-          if (runs[id] && runs[id].status !== "running") delete runs[id];
+      var excess = rows.length - MAX_LINES;
+      if (excess > 0) {
+        var touchedGroups = {};
+        for (var i = 0; i < excess; i++) {
+          var gone = rows[i];
+          gone.node.remove();
+          if (gone.run !== null) touchedGroups[gone.run] = true;
+        }
+        rows.splice(0, excess);
+        for (var id in touchedGroups) {
+          if (groups[id] && !groups[id].body.firstChild) {
+            groups[id].node.remove();
+            delete groups[id];
+            delete userSet[id];
+            if (runs[id] && runs[id].status !== "running") delete runs[id];
+          }
         }
       }
       pruneRuns();
     }
 
     function poll() {
+      if (section.isConnected === false) {
+        if (timerId !== null && typeof clearInterval === "function") {
+          clearInterval(timerId);
+          timerId = null;
+        }
+        return;
+      }
       var api = window.pywebview && window.pywebview.api;
       if (busy || !api || typeof api[method] !== "function") return;
       busy = true;
@@ -280,15 +325,19 @@
 
     setCollapsed(readCollapsed(), false);
     poll();
-    setInterval(poll, INTERVAL_MS);
+    timerId = setInterval(poll, INTERVAL_MS);
   }
 
   // 不要求页面有日志列表：独立导出按钮也能使用，重复加载不会重复绑定。
   function setupExport(button) {
     if (button._msuiExportBound) return;
+    var owner =
+      (typeof button.closest === "function" && button.closest("[data-runlog]")) ||
+      button.parentElement ||
+      document.body;
+    if (!owner) return;
     button._msuiExportBound = true;
     var pending = false;
-    var owner = button.closest("[data-runlog]") || button.parentElement;
     var status = owner.querySelector("[data-msui-export-status]");
     if (!status) {
       status = el("div", "runlog-export-status");

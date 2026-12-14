@@ -135,8 +135,13 @@ def version_banner() -> str:
 
 
 def _write_text_atomic(dest: Path, content: str) -> None:
-    """原子覆写文本文件：内容一致时跳过写盘，否则写同目录临时文件后 os.replace。"""
-    payload = content.encode("utf-8")
+    """原子覆写文本文件：内容一致时跳过写盘，否则写同目录临时文件后 os.replace。
+
+    显式指定 ``newline="\\n"``：保证 Windows 上也按 LF 落盘，既与 ``payload`` 字节比对
+    口径一致（避免每次启动重复重写），又保持跨平台 LF 行尾一致。
+    """
+    normalized = content.replace("\r\n", "\n").replace("\r", "\n")
+    payload = normalized.encode("utf-8")
     try:
         if dest.is_file() and dest.read_bytes() == payload:
             return
@@ -146,7 +151,7 @@ def _write_text_atomic(dest: Path, content: str) -> None:
     os.close(fd)
     tmp = Path(tmp_name)
     try:
-        tmp.write_text(content, encoding="utf-8")
+        tmp.write_text(normalized, encoding="utf-8", newline="\n")
         os.replace(tmp, dest)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -157,11 +162,14 @@ def _write_text_atomic(dest: Path, content: str) -> None:
 def _cleanup_temp_dir(staging: Path) -> None:
     if not staging.exists():
         return
-    for item in [staging, *staging.rglob("*")]:
+    if not staging.is_symlink():
+        with contextlib.suppress(OSError):
+            staging.chmod(staging.stat().st_mode | stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+    for item in staging.rglob("*"):
         if item.is_symlink():
             continue
         with contextlib.suppress(OSError):
-            item.chmod(item.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR)
+            item.chmod(item.stat().st_mode | stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
     shutil.rmtree(staging, ignore_errors=True)
 
 
