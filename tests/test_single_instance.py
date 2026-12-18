@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import errno
 import os
@@ -20,6 +21,7 @@ import sys
 import tempfile
 import textwrap
 import types
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -89,31 +91,35 @@ _CHILD = textwrap.dedent(
 )
 
 
-def _child(lock, hold_seconds: float) -> subprocess.Popen:
-    src = str(single_instance.__file__).rsplit("/msui/", 1)[0]
+@contextlib.contextmanager
+def _child(lock, hold_seconds: float) -> Iterator[subprocess.Popen[str]]:
+    src = str(Path(__file__).resolve().parents[1] / "src")
     code = _CHILD.format(src=src, lock=str(lock))
-    return subprocess.Popen(
+    with subprocess.Popen(
         [sys.executable, "-c", code, str(hold_seconds)],
         stdout=subprocess.PIPE,
         text=True,
-    )
+    ) as proc:
+        try:
+            yield proc
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=10)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="子进程实测走 POSIX 锁文件路径")
 def test_two_processes_only_one_gets_the_lock(tmp_path):
     """两个进程抢同一把锁：先到的 GOT，后到的 BLOCKED。"""
     lock = tmp_path / "child.lock"
-    first = _child(lock, hold_seconds=5)
-    assert first.stdout is not None
-    assert first.stdout.readline().strip() == "GOT"
+    with _child(lock, hold_seconds=5) as first:
+        assert first.stdout is not None
+        assert first.stdout.readline().strip() == "GOT"
 
-    second = _child(lock, hold_seconds=0)
-    assert second.stdout is not None
-    assert second.stdout.readline().strip() == "BLOCKED"
-    second.wait(timeout=10)
-
-    first.kill()
-    first.wait(timeout=10)
+        with _child(lock, hold_seconds=0) as second:
+            assert second.stdout is not None
+            assert second.stdout.readline().strip() == "BLOCKED"
+            second.wait(timeout=10)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="子进程实测走 POSIX 锁文件路径")
@@ -121,16 +127,16 @@ def test_lock_dies_with_the_holder_process(tmp_path):
     """持有者进程一没，锁立刻可再拿——不选锁文件「存在即占用」的理由就是这个：
     内核持锁没有 stale 态，上一次崩溃/被任务管理器杀掉不会把小程序永久锁死。"""
     lock = tmp_path / "child.lock"
-    first = _child(lock, hold_seconds=60)
-    assert first.stdout is not None
-    assert first.stdout.readline().strip() == "GOT"
-    first.kill()
-    first.wait(timeout=10)
+    with _child(lock, hold_seconds=60) as first:
+        assert first.stdout is not None
+        assert first.stdout.readline().strip() == "GOT"
+        first.kill()
+        first.wait(timeout=10)
 
-    after = _child(lock, hold_seconds=0)
-    assert after.stdout is not None
-    assert after.stdout.readline().strip() == "GOT"
-    after.wait(timeout=10)
+    with _child(lock, hold_seconds=0) as after:
+        assert after.stdout is not None
+        assert after.stdout.readline().strip() == "GOT"
+        after.wait(timeout=10)
 
 
 # ---------------------------------------------------------------------------
