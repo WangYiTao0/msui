@@ -762,6 +762,88 @@ def test_the_redefinition_report_names_file_selector_and_the_way_out(tmp_path: P
     assert "开票回 msui" in text
 
 
+def test_scan_base_redefinitions_reads_and_parses_base_css_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """扫描多个文件时，base.css 只读取并解析一次，返回结果与去重顺序不变。"""
+    from msui.testing import scan_base_redefinitions
+
+    (tmp_path / "a.css").write_text(
+        ".card { padding: 0; }\nbutton { margin: 0; }\n.card { gap: 1px; }\n.mine { gap: 2px; }",
+        encoding="utf-8",
+    )
+    (tmp_path / "b.css").write_text(
+        ".seg button { border: 0; }\nbutton { color: var(--text); }\n.seg  button { padding: 0; }",
+        encoding="utf-8",
+    )
+    (tmp_path / "c.html").write_text(
+        "<style>dialog { width: 80%; } button { padding: 0; } dialog { padding: 0; }</style>",
+        encoding="utf-8",
+    )
+    (tmp_path / "clean.html").write_text(
+        "<style>.custom-only { gap: 4px; }</style>",
+        encoding="utf-8",
+    )
+    excluded = tmp_path / "dist"
+    excluded.mkdir()
+    (excluded / "bundle.css").write_text("button { margin: 0; }", encoding="utf-8")
+
+    real_base_path = base_css_path()
+    real_base_text = real_base_path.read_text(encoding="utf-8")
+    read_calls = 0
+    parse_calls = 0
+
+    class _CountingBasePath:
+        def read_text(self, *args, **kwargs) -> str:
+            nonlocal read_calls
+            read_calls += 1
+            return real_base_path.read_text(*args, **kwargs)
+
+    orig_css_selectors = msui_testing._css_selectors
+
+    def _counting_css_selectors(css: str, *, normalize: bool = True) -> list[str]:
+        nonlocal parse_calls
+        if css == real_base_text:
+            parse_calls += 1
+        return orig_css_selectors(css, normalize=normalize)
+
+    monkeypatch.setattr(msui_testing, "base_css_path", lambda: _CountingBasePath())
+    monkeypatch.setattr(msui_testing, "_css_selectors", _counting_css_selectors)
+
+    result = scan_base_redefinitions(tmp_path, exclude_dirs=("dist",))
+
+    assert read_calls == 1
+    assert parse_calls == 1
+    assert result == {
+        tmp_path / "a.css": [".card", "button"],
+        tmp_path / "b.css": [".seg button", "button"],
+        tmp_path / "c.html": ["dialog", "button"],
+    }
+
+    # 显式传入 base_css 时，不触发 base_css_path() 读取，同样仅解析 base_css 1 次
+    explicit_base = ".card { padding: 0; }\nbutton { color: var(--text); }"
+    explicit_parse_calls = 0
+
+    def _counting_explicit_selectors(css: str, *, normalize: bool = True) -> list[str]:
+        nonlocal explicit_parse_calls
+        if css == explicit_base:
+            explicit_parse_calls += 1
+        return orig_css_selectors(css, normalize=normalize)
+
+    monkeypatch.setattr(msui_testing, "_css_selectors", _counting_explicit_selectors)
+    explicit_result = scan_base_redefinitions(
+        tmp_path, base_css=explicit_base, exclude_dirs=("dist",)
+    )
+
+    assert read_calls == 1
+    assert explicit_parse_calls == 1
+    assert explicit_result == {
+        tmp_path / "a.css": [".card", "button"],
+        tmp_path / "b.css": ["button"],
+        tmp_path / "c.html": ["button"],
+    }
+
+
 def _parse_rgba(rgba: str) -> tuple[int, int, int, float]:
     match = re.fullmatch(
         r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)", rgba.strip()
