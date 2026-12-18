@@ -1822,9 +1822,9 @@ msui 管的是「一家人」那部分：同一套 token、同一种控件、同
   `scan_base_redefinitions` 按**整条选择器**比对（空白、引号写法不同也认得出），
   命中当场红。它是绊线不是证明：`.nav button` 这种带自己前缀的后代选择器过得了
   闸门，也只该改你自己那块区域里的东西；
-- **配色照旧只许 `var(--token)`**：layout.css 不在 hex 允许清单里，手写 hex
-  `scan_stray_hex` 照抓（闸门只认得 hex 字面量，`rgb()` / 颜色名同样不许写）；
-  自己部件新用到的前景/背景组合登记进 `MY_PAIRS`；
+- **配色照旧只许 `var(--token)`**：layout.css 不在允许清单里，手写 hex 与
+  `rgb()` / `rgba()` / `hsl()` / `hsla()` 字面量 `scan_stray_hex` 照抓（颜色名
+  同样不许写）；自己部件新用到的前景/背景组合登记进 `MY_PAIRS`；
 - 它是你自己的文件、**要入仓**：`copy_assets` 不落它也不碰它，`.gitignore`
   别排除它；
 - 层叠：layout.css 在 base.css 之后加载，特异性相同时它赢——自己的部件要压过
@@ -1876,6 +1876,10 @@ def test_own_css_never_redefines_base_selectors():
     offenders = gate.scan_base_redefinitions(PAGES)
     assert not offenders, gate.format_base_redefinitions(offenders)
 ```
+
+`pages/` 下有 `msui-docs` 生成的文档目录（如 `pages/docs/`）或其它自动生成物时，
+`scan_stray_hex` 与 `scan_base_redefinitions` 都要显式传 `exclude_dirs=("docs",)`，
+否则生成页自带的内联色值与选择器会触发大量误报。
 
 可访问性闸门（0.14.0 起）另放一份，扫 `pages/` 下自己的 `.html` / `.js`：提示条
 写了 role、图标按钮有名称、回车判断了输入法（规则见 §3「可访问性」一节）：
@@ -2154,6 +2158,8 @@ msui-docs --self-test                # 自证：各道核查对正负样本都�
 `msui-docs` 与 `python -m msui.docgen` 等价。源目录里每份 md 出一页（不进子目录），
 `README.md` / `index.md` 出成 `index.html`。产物放 `pages/` 下面，冻结产物随 `("pages", "pages")`
 一起收进去，不用改 spec；产物入仓（CI 上不跑生成器），改了 md 记得重新生成。
+注意：`pages/docs` 是生成物，样式闸门 `scan_stray_hex` 与 `scan_base_redefinitions`
+要传 `exclude_dirs=("docs",)` 排除它，否则会扫到生成页自带的内联色值与选择器。
 
 支持表格、引用块、`<details>` 折叠、标题锚点（GitHub 写法：`## 1. 怎么数件数` 的锚点是
 `#1-怎么数件数`，在 GitHub 上看 md 和看 html 跳的是同一个地方）。流程图写成 ```` ```d2 ````
@@ -2486,7 +2492,7 @@ class Api:
    复制），按钮 / 分段 / 开关 / 标签由 base.css 声明不可选——不要自己写
    user-select。
 4. HTML 直接写语义化标签（button/input/table/a/h1…），不写自定义配色；任何
-   颜色只允许 var(--token) 引用，禁止手写十六进制色值。
+   颜色只允许 var(--token) 引用，禁止手写 hex / rgb() / rgba() / hsl() / hsla() 或颜色名。
 5. 换色（默认不需要）：pages/ 里加 override.css，只覆写 :root 里同名 token
    变量值，并在 base.css 之后 <link> 它。浅色主题（默认不开）：base.css 之后
    <link> tokens-light.css，再给 <html> 设 data-theme="light"；品牌色底上的
@@ -2496,9 +2502,10 @@ class Api:
    <button class="icon" data-theme-toggle>（.sun / .moon 两颗内联 svg）。偏好存
    localStorage 的 theme 键，没存过按浅色；跨次记住需要 run(storage_dir=…)。
 6. 测试加三条样式闸门（照抄 msui README 的 test_style_gate.py）：
-   contrast_failures 对比度（theme_colors 深色、浅色各一遍）+ scan_stray_hex 防游离色值 +
-   scan_base_redefinitions 不重定义 base.css 已有选择器；另加一条可访问性闸门
-   （照抄 test_a11y_gate.py，调 a11y_problems，见第 22 条）。
+   contrast_failures 对比度（theme_colors 深色、浅色各一遍）+ scan_stray_hex 防游离色值
+   （覆盖 hex 与 rgb/rgba/hsl/hsla 字面量）+ scan_base_redefinitions 不重定义 base.css
+   已有选择器（pages/ 下有 msui-docs 生成的 docs/ 时，这两项都要传 exclude_dirs=("docs",)）；
+   另加一条可访问性闸门（照抄 test_a11y_gate.py，调 a11y_problems，见第 22 条）。
 7. PyInstaller spec 里对 msui 零资源配置（包自带 hook 收齐样式与元数据），
    datas 只写自己的 ("pages", "pages")。
 8. 版本核对：copy_assets 落下的 css 第一行是 /* msui X.Y.Z */。冒烟里定义
@@ -2582,7 +2589,8 @@ class Api:
     日期，用表格对照输入 → 结果（改法类再对照现在 → 改后）；补充说明放引用块；
     拍板类文档文末写「请你回复」，逐条给选项和推荐；确实不需要例子的节写
     <!-- 无需例子：理由 -->。文档里不写员工姓名和个人路径。「文档」按钮调
-    msui.docgen.open_doc(路径, 锚点)。
+    msui.docgen.open_doc(路径, 锚点)；样式闸门 scan_stray_hex / scan_base_redefinitions
+    记得传 exclude_dirs=("docs",) 排除生成产物。
 21. 图标（必须有）：照 msui README「图标」一节——assets/make_icon.py 整份
     照抄、只改 draw_symbol（pip install pillow 只在生成时装），一次生成
     assets/icon.ico（256/48/32/16 四档）和 assets/icon.png（256×256 透明底、
