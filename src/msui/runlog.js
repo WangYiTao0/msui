@@ -331,10 +331,10 @@
   // 不要求页面有日志列表：独立导出按钮也能使用，重复加载不会重复绑定。
   function setupExport(button) {
     if (button._msuiExportBound) return;
-    var owner =
+    var logSection =
       (typeof button.closest === "function" && button.closest("[data-runlog]")) ||
-      button.parentElement ||
-      document.body;
+      null;
+    var owner = logSection || button.parentElement || document.body;
     if (!owner) return;
     button._msuiExportBound = true;
     var pending = false;
@@ -342,8 +342,8 @@
     if (!status) {
       status = el("div", "runlog-export-status");
       status.setAttribute("data-msui-export-status", "");
-      var logList = owner.querySelector("[data-runlog-list]");
-      if (logList) owner.insertBefore(status, logList);
+      var logList = logSection ? logSection.querySelector("[data-runlog-list]") : null;
+      if (logList) (logList.parentNode || logSection).insertBefore(status, logList);
       else owner.appendChild(status);
     }
     status.setAttribute("role", "status");
