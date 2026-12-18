@@ -1240,6 +1240,11 @@ dialog.drawer > * + * { margin-top: 0; }
   width: min(640px, calc(100vw - var(--space-6)));
   background: var(--card); border-color: var(--brand-tint-border);
   box-shadow: 0 8px 24px var(--shadow-pop);
+  animation: msui-bulk-float-in var(--motion-fast) var(--ease-enter) both;
+}
+@keyframes msui-bulk-float-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  to { opacity: 1; transform: translateX(-50%); }
 }
 body.app .bulk-bar.floating { bottom: calc(var(--space-5) + 28px); }
 .bulk-count {

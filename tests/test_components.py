@@ -72,6 +72,32 @@ def test_hidden_controlled_containers_never_declare_display():
         assert "display:" not in block, f"{sel} 本体写了 display，会破坏原生收放"
 
 
+def test_floating_bulk_bar_uses_centering_keyframes_instead_of_card_in():
+    """.bulk-bar.floating 必须用独立 msui- 关键帧保留 translateX(-50%)，避免终帧 transform: none 覆盖居中。"""
+    floating = _rule_block(".bulk-bar.floating")
+    assert "transform: translateX(-50%)" in floating, "减少动效关闭动画后仍需靠自身 transform 居中"
+    anim = re.search(r"animation:\s*(msui-[a-z0-9-]+)\s+([^;]+);", floating)
+    assert anim, ".bulk-bar.floating 必须声明独立的 msui- 进场动画"
+    kf_name, anim_rest = anim.group(1), anim.group(2)
+    assert kf_name != "msui-card-in", ".bulk-bar.floating 不能复用终帧为 transform: none 的 msui-card-in"
+    assert "var(--motion-fast)" in anim_rest and "var(--ease-enter)" in anim_rest
+    assert not re.search(r"\d+(?:\.\d+)?m?s\b", anim_rest), "动画时长必须走 token，不能写字面 ms/s"
+
+    kf_match = re.search(
+        r"@keyframes\s+" + re.escape(kf_name) + r"\s*\{(.*?)\n\}",
+        BASE_CSS,
+        re.DOTALL,
+    )
+    assert kf_match, f"base.css 里找不到 @keyframes {kf_name}"
+    kf_body = kf_match.group(1)
+    from_match = re.search(r"from\s*\{([^}]*)\}", kf_body)
+    to_match = re.search(r"to\s*\{([^}]*)\}", kf_body)
+    assert from_match and to_match, f"@keyframes {kf_name} 应同时定义 from / to 关键帧"
+    assert "translateX(-50%)" in from_match.group(1)
+    assert "translateX(-50%)" in to_match.group(1)
+    assert "transform: none" not in to_match.group(1), f"@keyframes {kf_name} 终帧不能为 transform: none"
+
+
 def test_drawer_uses_shell_and_token_width():
     block = _rule_block("dialog.drawer")
     assert "var(--drawer-width)" in block
