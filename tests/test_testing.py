@@ -963,3 +963,51 @@ def test_scan_stray_hex_catches_rgb_hsl_skips_anchors_and_supports_exclude_dirs(
     assert "#112233" in plain
     assert "#998877" not in plain
     assert "#445566" in light
+
+
+def test_override_with_leading_at_statements_still_extracts_root_and_skips_media(
+    colors: dict[str, str],
+):
+    """@charset/@import/@namespace 位于 :root 或浅色块之前时不能吞掉覆写，且仍跳过 @media。"""
+    from msui.testing import _split_override
+
+    override = """
+    @charset "UTF-8";
+    @import "fonts.css?family=Inter;weight=400";
+    @import "quoted\\";semi.css";
+    @import url(data:text/css;charset=utf-8,:root{--brand:#deadbe});
+    @namespace svg "http://www.w3.org/2000/svg";
+    :root { --brand: #112233; --muted: #1c1c20; }
+    @media (prefers-contrast: more) {
+      :root { --brand: #998877; }
+    }
+    :root[data-theme='light'] { --brand: #445566; }
+    """
+    plain, light = _split_override(override)
+    assert "#112233" in plain
+    assert "#deadbe" not in plain
+    assert "#998877" not in plain
+    assert "#445566" in light
+
+    dark_merged = theme_colors("dark", override)
+    light_merged = theme_colors("light", override)
+    assert dark_merged["brand"] == "#112233"
+    assert light_merged["brand"] == "#445566"
+    # 深色覆写里故意把 --muted 调到几乎融进 --card，闸门必须报红而非假绿
+    assert contrast_failures(dark_merged)
+
+    # @charset/@import 直接紧挨浅色覆写块（以及 @media）时同样生效且跳过 @media
+    light_only = """
+    @charset "UTF-8";
+    @import url("light;extra.css");
+    @media (max-width: 700px) {
+      :root[data-theme='light'] { --brand: #998877; }
+    }
+    :root[data-theme='light'] { --brand: #445566; }
+    """
+    plain2, light2 = _split_override(light_only)
+    assert plain2 == ""
+    assert "#445566" in light2
+    assert "#998877" not in light2
+    assert theme_colors("dark", light_only)["brand"] == colors["brand"]
+    assert theme_colors("light", light_only)["brand"] == "#445566"
