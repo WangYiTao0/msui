@@ -183,16 +183,17 @@ def _local_target(link: str, base_file: Path) -> tuple[Path, str] | None:
 
 
 def find_pages(src_dir: Path) -> list[Page]:
-    """源目录下每份 md 一页（不进子目录）；README.md / index.md 出成 index.html 并排第一。"""
+    """源目录下每份 md 一页（不进子目录）；index.md（无则 README.md）出成 index.html 并排第一。"""
     src_dir = Path(src_dir)
+    paths = sorted(src_dir.glob("*.md"))
+    index_src = next((p for p in paths if p.name.lower() == "index.md"), None)
+    if index_src is None:
+        index_src = next((p for p in paths if p.name.lower() == "readme.md"), None)
     pages: list[Page] = []
-    for path in sorted(src_dir.glob("*.md")):
-        is_index = path.name.lower() in ("readme.md", "index.md")
-        out_name = "index.html" if is_index else path.stem + ".html"
-        if is_index and any(p.out_name == "index.html" for p in pages):
-            out_name = path.stem + ".html"  # README.md 与 index.md 同在时只让一个当首页
+    for path in paths:
+        out_name = "index.html" if path == index_src else path.stem + ".html"
         page = Page(path.resolve(), out_name, _first_h1(path.read_text(encoding="utf-8")) or path.stem)
-        if out_name == "index.html":
+        if path == index_src:
             pages.insert(0, page)
         else:
             pages.append(page)

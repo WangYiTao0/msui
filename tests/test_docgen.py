@@ -502,3 +502,53 @@ def test_rewrite_links_falls_back_on_cross_drive_relpath_valueerror(tmp_path, mo
     rewritten = docgen._rewrite_links('<a href="../other.txt#sec">外部</a>', page, tmp_path / "out", {})
     assert extra.resolve().as_uri() in rewritten
     assert "#sec" in rewritten
+
+
+@pytest.mark.parametrize("home_name", ["README.md", "index.md"])
+def test_single_home_doc_outputs_index_html_first_in_sidebar(tmp_path, capsys, home_name):
+    src = _write(
+        tmp_path / "docs",
+        {
+            "00-other.md": GOOD.replace("示例说明", "其他说明"),
+            home_name: GOOD.replace("示例说明", "首页说明"),
+        },
+    )
+    out = tmp_path / "html"
+
+    code, text = _run(capsys, src, out)
+
+    assert code == 0, text
+    assert sorted(p.name for p in out.iterdir()) == ["00-other.html", "index.html"]
+    page = (out / "index.html").read_text(encoding="utf-8")
+    nav = re.search(r"<nav[^>]*>(.*?)</nav>", page, re.S).group(1)
+    nav_pages = [h for h in re.findall(r'href="([^"]+)"', nav) if not h.startswith("#")]
+    assert nav_pages == ["index.html", "00-other.html"]
+
+
+def test_readme_and_index_coexist_without_overwriting_and_rewrite_links(tmp_path, capsys):
+    index_doc = GOOD.replace("示例说明", "首页说明") + "\n首页专属正文，见[自述](README.md#1-怎么数件数)。\n"
+    readme_doc = GOOD.replace("示例说明", "自述说明") + "\n自述专属正文，回[首页](index.md#1-怎么数件数)。\n"
+    src = _write(tmp_path / "docs", {"README.md": readme_doc, "index.md": index_doc})
+    out = tmp_path / "html"
+
+    code, text = _run(capsys, src, out)
+
+    assert code == 0, text
+    html_files = sorted(p.name for p in out.iterdir())
+    assert html_files == ["README.html", "index.html"]
+
+    index_html = (out / "index.html").read_text(encoding="utf-8")
+    readme_html = (out / "README.html").read_text(encoding="utf-8")
+    assert "首页专属正文" in index_html and "自述专属正文" not in index_html
+    assert "自述专属正文" in readme_html and "首页专属正文" not in readme_html
+
+    for page_html in (index_html, readme_html):
+        nav = re.search(r"<nav[^>]*>(.*?)</nav>", page_html, re.S).group(1)
+        nav_pages = [h for h in re.findall(r'href="([^"]+)"', nav) if not h.startswith("#")]
+        assert nav_pages == ["index.html", "README.html"]
+        assert len(nav_pages) == len(set(nav_pages))
+
+    index_hrefs = [docgen.unquote(h) for h in re.findall(r'href="([^"]+)"', index_html)]
+    readme_hrefs = [docgen.unquote(h) for h in re.findall(r'href="([^"]+)"', readme_html)]
+    assert "README.html#1-怎么数件数" in index_hrefs
+    assert "index.html#1-怎么数件数" in readme_hrefs
