@@ -280,9 +280,48 @@ def _iter_top_level_blocks(css: str):
     cleaned = _CSS_COMMENT_RE.sub("", css)
     i, n = 0, len(cleaned)
     while i < n:
-        brace = cleaned.find("{", i)
+        while i < n and cleaned[i].isspace():
+            i += 1
+        if i >= n:
+            break
+
+        # 扫描块头：跳过引号/括号内部；顶层分号 @ 语句（@charset/@import/@namespace 等）直接剥离
+        is_at = cleaned[i] == "@"
+        quote: str | None = None
+        paren_depth = 0
+        escaped = False
+        pos = i
+        brace = -1
+        skipped_at_stmt = False
+        while pos < n:
+            ch = cleaned[pos]
+            if quote is not None:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == quote:
+                    quote = None
+            elif ch in ("'", '"'):
+                quote = ch
+            elif ch == "(":
+                paren_depth += 1
+            elif ch == ")":
+                paren_depth = max(0, paren_depth - 1)
+            elif ch == ";" and paren_depth == 0 and is_at:
+                i = pos + 1
+                skipped_at_stmt = True
+                break
+            elif ch == "{" and paren_depth == 0:
+                brace = pos
+                break
+            pos += 1
+
+        if skipped_at_stmt:
+            continue
         if brace == -1:
             break
+
         head = cleaned[i:brace].strip()
         depth = 1
         j = brace + 1
