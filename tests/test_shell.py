@@ -306,6 +306,54 @@ def test_is_port_available_windows_branch(monkeypatch, winerror, connect_rc, exp
         assert seen.timeout >= 2.5
 
 
+def test_disable_windows_syn_retransmissions_invokes_wsaioctl_and_degrades(monkeypatch):
+    """覆盖 Windows SYN 重传关闭的 WSAIoctl 正常调用与失败静默降级两条分支。"""
+    import ctypes
+
+    fake_wintypes = types.ModuleType("ctypes.wintypes")
+    fake_wintypes.DWORD = ctypes.c_uint32
+    monkeypatch.setitem(sys.modules, "ctypes.wintypes", fake_wintypes)
+    monkeypatch.setattr(ctypes, "wintypes", fake_wintypes, raising=False)
+
+    recorded: list[tuple] = []
+
+    def fake_wsaioctl(*args):
+        recorded.append(args)
+        return 0
+
+    fake_ws2_32 = SimpleNamespace(WSAIoctl=fake_wsaioctl)
+    monkeypatch.setattr(
+        ctypes,
+        "WinDLL",
+        lambda name: fake_ws2_32 if name == "ws2_32" else None,
+        raising=False,
+    )
+
+    fake_sock = SimpleNamespace(fileno=lambda: 77)
+    shell._disable_windows_syn_retransmissions(fake_sock)  # type: ignore[arg-type]
+
+    assert len(recorded) == 1
+    sock_fd, ioctl_code, in_buf, in_size, out_buf, out_size, _bytes_ret, overlapped, completion = (
+        recorded[0]
+    )
+    assert sock_fd.value == 77
+    assert ioctl_code.value == shell._SIO_TCP_INITIAL_RTO
+    assert in_buf._obj.Rtt == shell._TCP_INITIAL_RTO_UNSPECIFIED_RTT
+    assert in_buf._obj.MaxSynRetransmissions == shell._TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS
+    assert in_size.value == ctypes.sizeof(in_buf._obj)
+    assert out_buf is None
+    assert out_size.value == 0
+    assert overlapped is None
+    assert completion is None
+
+    # 底层 WinDLL / WSAIoctl 抛异常时静默降级，由外层 2.5s 超时兜底
+    def boom(_name):
+        raise OSError("ws2_32 unavailable")
+
+    monkeypatch.setattr(ctypes, "WinDLL", boom, raising=False)
+    shell._disable_windows_syn_retransmissions(fake_sock)  # type: ignore[arg-type]
+
+
 def test_pick_http_port_without_app_id_returns_bindable_free_port():
     """single_instance=False 时（app_id=None）直接向系统要空闲端口。"""
     port = shell.pick_http_port(None)
