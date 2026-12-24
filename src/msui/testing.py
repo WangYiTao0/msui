@@ -275,25 +275,66 @@ _LIGHT_THEME_SELECTOR = ':root[data-theme="light"]'
 _BLOCK_RE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 
 
+def _skip_css_string(text: str, start: int) -> int:
+    """从引号位置出发，跳过完整 CSS 字符串（含反斜杠转义），返回闭引号后的索引。"""
+    quote = text[start]
+    j = start + 1
+    n = len(text)
+    while j < n:
+        ch = text[j]
+        if ch == "\\":
+            j += 2
+            continue
+        if ch == quote:
+            return j + 1
+        j += 1
+    return n
+
+
 def _iter_top_level_blocks(css: str):
-    """按花括号深度只产出顶层非 @ 规则块 (head, body)，跳过 @media 等嵌套块。"""
+    """按花括号深度只产出顶层非 @ 规则块 (head, body)，跳过顶层分号 @ 语句与 @media 等嵌套块。"""
     cleaned = _CSS_COMMENT_RE.sub("", css)
     i, n = 0, len(cleaned)
     while i < n:
-        brace = cleaned.find("{", i)
-        if brace == -1:
+        while i < n and (cleaned[i].isspace() or cleaned[i] == ";"):
+            i += 1
+        if i >= n:
             break
-        head = cleaned[i:brace].strip()
+        start = i
+        j = i
+        paren_depth = 0
+        while j < n:
+            ch = cleaned[j]
+            if ch in ("'", '"'):
+                j = _skip_css_string(cleaned, j)
+                continue
+            if ch == "(":
+                paren_depth += 1
+            elif ch == ")" and paren_depth > 0:
+                paren_depth -= 1
+            elif paren_depth == 0 and (ch == ";" or ch == "{"):
+                break
+            j += 1
+        if j >= n:
+            break
+        if cleaned[j] == ";":
+            i = j + 1
+            continue
+        brace = j
+        head = cleaned[start:brace].strip()
         depth = 1
         j = brace + 1
         while j < n and depth > 0:
             ch = cleaned[j]
+            if ch in ("'", '"'):
+                j = _skip_css_string(cleaned, j)
+                continue
             if ch == "{":
                 depth += 1
             elif ch == "}":
                 depth -= 1
             j += 1
-        body = cleaned[brace + 1 : j - 1]
+        body = cleaned[brace + 1 : j - 1] if depth == 0 else cleaned[brace + 1 : j]
         i = j
         if head and not head.startswith("@"):
             yield head, body
