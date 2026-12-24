@@ -502,3 +502,50 @@ def test_rewrite_links_falls_back_on_cross_drive_relpath_valueerror(tmp_path, mo
     rewritten = docgen._rewrite_links('<a href="../other.txt#sec">外部</a>', page, tmp_path / "out", {})
     assert extra.resolve().as_uri() in rewritten
     assert "#sec" in rewritten
+
+
+def test_readme_and_index_coexist_produce_distinct_pages_and_valid_cross_links(tmp_path, capsys):
+    readme = "# 总览\n\n## 总览节\n\n<!-- 无需例子：用于互链测试 -->\n\n见[主页](index.md#主页节)。\n"
+    index = "# 主页\n\n## 主页节\n\n<!-- 无需例子：用于互链测试 -->\n\n见[总览](README.md#总览节)。\n"
+    src = _write(tmp_path / "docs", {"README.md": readme, "index.md": index})
+    out = tmp_path / "html"
+
+    code, text = _run(capsys, src, out)
+
+    assert code == 0, text
+    assert sorted(p.name for p in out.iterdir()) == ["README.html", "index.html"]
+    index_html = (out / "index.html").read_text(encoding="utf-8")
+    readme_html = (out / "README.html").read_text(encoding="utf-8")
+    assert "<title>主页</title>" in index_html
+    assert "<title>总览</title>" in readme_html
+    assert 'href="README.html#%E6%80%BB%E8%A7%88%E8%8A%82"' in index_html
+    assert 'href="index.html#%E4%B8%BB%E9%A1%B5%E8%8A%82"' in readme_html
+    nav = re.search(r"<nav[^>]*>(.*?)</nav>", index_html, re.S).group(1)
+    page_hrefs = [h for h in re.findall(r'href="([^"]+)"', nav) if not h.startswith("#")]
+    assert page_hrefs == ["index.html", "README.html"]
+
+
+def test_only_index_md_still_outputs_index_html(tmp_path, capsys):
+    src = _write(tmp_path / "docs", {"index.md": GOOD})
+    out = tmp_path / "html"
+
+    code, text = _run(capsys, src, out)
+
+    assert code == 0, text
+    assert sorted(p.name for p in out.iterdir()) == ["index.html"]
+
+
+def test_find_pages_ignores_md_directories(tmp_path, capsys):
+    src = _write(tmp_path / "docs", {"README.md": GOOD})
+    (src / "notes.md").mkdir()
+    (src / "notes.md" / "inner.md").write_text("# 内部\n", encoding="utf-8")
+    (src / "index.md").mkdir()
+    out = tmp_path / "html"
+
+    pages = docgen.find_pages(src)
+    assert [p.out_name for p in pages] == ["index.html"]
+    assert [p.src.name for p in pages] == ["README.md"]
+
+    code, text = _run(capsys, src, out)
+    assert code == 0, text
+    assert sorted(p.name for p in out.iterdir()) == ["index.html"]
