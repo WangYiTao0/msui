@@ -739,7 +739,7 @@ if __name__ == "__main__":
 ```
 
 写裸 `button` / `input` / `table` / `a` / `h1` 就得到统一长相；任何颜色只经
-`var(--token)` 取用，**不许手写十六进制色值**（第 5 步的闸门盯着）。完整
+`var(--token)` 取用，**不许手写十六进制或 `rgb()` / `hsl()` 字面色值**（第 5 步的闸门盯着）。完整
 示例（骨架长开之后的样子，带桥调用）：
 
 ```html
@@ -1173,7 +1173,7 @@ if __name__ == "__main__":
   表现是滚动条出不来、宽表格把整窗撑出横滚条；
 - 主区里的块间距、标题与说明段的紧排与小窗同一套，照写裸语义 HTML；
 - 应用式页面里 `hidden` 属性一律压过作者写的 `display`（小窗仍然是「别给要
-  收放的东西写 display」那条约定）；Tab 走到的控件有一圈 `--info` 焦点环。
+  收放的东西写 display」那条约定）；Tab 走到的控件有一圈 `--focus-ring` 焦点环。
 
 顶栏里的两样部件**不限于应用式**，小窗里也能用：
 
@@ -1560,8 +1560,8 @@ def record_action(self, action: str, target: str = "", detail: Any = None) -> No
 
 **base.css 已经替你做了的**（不用写任何东西）：
 
-- **键盘焦点环不分版式**：Tab 走到的控件有一圈 2px `--info` 环。原来只有
-  `body.app` 下才有；小窗里的输入框聚焦时只是边框换一档（对比度 1.26:1），
+- **键盘焦点环不分版式**：Tab 走到的控件有一圈 2px `--focus-ring` 环。原来只有
+  `body.app` 下才有；小窗里的输入框聚焦时只是边框换一档（对比度不足 3:1），
   看不出来。搜索框 `.search` 的环画在外框上；
 - **动效节奏走 token**：`--motion-fast`（150ms，hover / 按下）、`--motion-enter`
   + `--ease-enter`（240ms，`.fade-in` 进场）、`--motion-stagger`（40ms，错峰）、
@@ -1822,9 +1822,9 @@ msui 管的是「一家人」那部分：同一套 token、同一种控件、同
   `scan_base_redefinitions` 按**整条选择器**比对（空白、引号写法不同也认得出），
   命中当场红。它是绊线不是证明：`.nav button` 这种带自己前缀的后代选择器过得了
   闸门，也只该改你自己那块区域里的东西；
-- **配色照旧只许 `var(--token)`**：layout.css 不在 hex 允许清单里，手写 hex
-  `scan_stray_hex` 照抓（闸门只认得 hex 字面量，`rgb()` / 颜色名同样不许写）；
-  自己部件新用到的前景/背景组合登记进 `MY_PAIRS`；
+- **配色照旧只许 `var(--token)`**：layout.css 不在允许清单里，手写 hex 与
+  `rgb()` / `rgba()` / `hsl()` / `hsla()` 色值 `scan_stray_hex` 照抓（颜色名
+  虽不在正则里，同样不许写）；自己部件新用到的前景/背景组合登记进 `MY_PAIRS`；
 - 它是你自己的文件、**要入仓**：`copy_assets` 不落它也不碰它，`.gitignore`
   别排除它；
 - 层叠：layout.css 在 base.css 之后加载，特异性相同时它赢——自己的部件要压过
@@ -1876,6 +1876,12 @@ def test_own_css_never_redefines_base_selectors():
     offenders = gate.scan_base_redefinitions(PAGES)
     assert not offenders, gate.format_base_redefinitions(offenders)
 ```
+
+`scan_stray_hex` 同时拦截游离的十六进制色值与 `rgb()` / `rgba()` / `hsl()` /
+`hsla()` 字面色值。若用 `msui-docs` 在 `pages/docs` 下生成了自包含静态文档，
+需向 `scan_stray_hex(PAGES, exclude_dirs=("docs",))` 与
+`scan_base_redefinitions(PAGES, exclude_dirs=("docs",))` 显式传入
+`exclude_dirs=("docs",)`，避免生成物内联样式触发样式闸门。
 
 可访问性闸门（0.14.0 起）另放一份，扫 `pages/` 下自己的 `.html` / `.js`：提示条
 写了 role、图标按钮有名称、回车判断了输入法（规则见 §3「可访问性」一节）：
@@ -2154,6 +2160,9 @@ msui-docs --self-test                # 自证：各道核查对正负样本都�
 `msui-docs` 与 `python -m msui.docgen` 等价。源目录里每份 md 出一页（不进子目录），
 `README.md` / `index.md` 出成 `index.html`。产物放 `pages/` 下面，冻结产物随 `("pages", "pages")`
 一起收进去，不用改 spec；产物入仓（CI 上不跑生成器），改了 md 记得重新生成。
+生成的单页 HTML 内联了独立样式与色值，接入 §5 样式闸门时须向
+`scan_stray_hex(PAGES, exclude_dirs=("docs",))` 与
+`scan_base_redefinitions(PAGES, exclude_dirs=("docs",))` 传入 `exclude_dirs=("docs",)`。
 
 支持表格、引用块、`<details>` 折叠、标题锚点（GitHub 写法：`## 1. 怎么数件数` 的锚点是
 `#1-怎么数件数`，在 GitHub 上看 md 和看 html 跳的是同一个地方）。流程图写成 ```` ```d2 ````
@@ -2486,7 +2495,7 @@ class Api:
    复制），按钮 / 分段 / 开关 / 标签由 base.css 声明不可选——不要自己写
    user-select。
 4. HTML 直接写语义化标签（button/input/table/a/h1…），不写自定义配色；任何
-   颜色只允许 var(--token) 引用，禁止手写十六进制色值。
+   颜色只允许 var(--token) 引用，禁止手写十六进制及 rgb()/rgba()/hsl()/hsla() 等字面色值。
 5. 换色（默认不需要）：pages/ 里加 override.css，只覆写 :root 里同名 token
    变量值，并在 base.css 之后 <link> 它。浅色主题（默认不开）：base.css 之后
    <link> tokens-light.css，再给 <html> 设 data-theme="light"；品牌色底上的
@@ -2496,8 +2505,9 @@ class Api:
    <button class="icon" data-theme-toggle>（.sun / .moon 两颗内联 svg）。偏好存
    localStorage 的 theme 键，没存过按浅色；跨次记住需要 run(storage_dir=…)。
 6. 测试加三条样式闸门（照抄 msui README 的 test_style_gate.py）：
-   contrast_failures 对比度（theme_colors 深色、浅色各一遍）+ scan_stray_hex 防游离色值 +
-   scan_base_redefinitions 不重定义 base.css 已有选择器；另加一条可访问性闸门
+   contrast_failures 对比度（theme_colors 深色、浅色各一遍）+ scan_stray_hex 防游离色值
+   （拦截 hex 与 rgb/rgba/hsl/hsla）+ scan_base_redefinitions 不重定义 base.css 已有选择器
+   （若生成了 pages/docs，两者均需传 exclude_dirs=("docs",)）；另加一条可访问性闸门
    （照抄 test_a11y_gate.py，调 a11y_problems，见第 22 条）。
 7. PyInstaller spec 里对 msui 零资源配置（包自带 hook 收齐样式与元数据），
    datas 只写自己的 ("pages", "pages")。
@@ -2576,7 +2586,9 @@ class Api:
     <script src="runlog.js"></script>；不写轮询、折叠、等级配色。旧的
     <pre class="log"> 不动。
 20. 说明文档：md 放 docs/，用 msui-docs docs pages/docs 生成（开发机
-    pip install markdown-it-py，不进 requirements），先跑 --check。按 msui README
+    pip install markdown-it-py，不进 requirements），先跑 --check；生成到
+    pages/docs 后，样式闸门 scan_stray_hex 与 scan_base_redefinitions 需传
+    exclude_dirs=("docs",)。按 msui README
     「文档写法」写：文首一段讲这份文档讲什么、数据取自哪里；每个二级节配「例 N」
     （### 例 N：… 三级标题，或以 **例 N：…** 开头的段落），用真实数据并写明来源和
     日期，用表格对照输入 → 结果（改法类再对照现在 → 改后）；补充说明放引用块；
