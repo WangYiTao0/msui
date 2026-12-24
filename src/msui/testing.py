@@ -1224,8 +1224,10 @@ class SmokeDriver:
             "  if (!el) return '|missing';\n"
             "  const value = getComputedStyle(document.documentElement)\n"
             f"    .getPropertyValue({json.dumps('--' + token)}).trim();\n"
+            "  if (!value) return '|missing-token';\n"
+            "  if (!document.body) return '|missing-body';\n"
             "  const probe = document.createElement('div');\n"
-            "  probe.style.color = value || 'transparent';\n"
+            "  probe.style.color = value;\n"
             "  document.body.appendChild(probe);\n"
             "  const expected = getComputedStyle(probe).color;\n"
             "  probe.remove();\n"
@@ -1236,6 +1238,10 @@ class SmokeDriver:
         actual, _, expected = (outcome or "|").partition("|")
         if expected == "missing":
             return self.check(False, f"元素 {selector} 不存在，样式断言没做成")
+        if expected == "missing-token":
+            return self.check(False, f"样式变量 --{token} 未定义或为空，样式断言没做成")
+        if expected == "missing-body":
+            return self.check(False, f"页面缺少 document.body，无法解析样式变量 --{token}")
         return self.check(
             bool(expected) and actual == expected,
             f"{selector} 的 {css_property} 实测 {actual!r}"

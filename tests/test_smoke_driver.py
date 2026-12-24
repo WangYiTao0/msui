@@ -233,8 +233,36 @@ def test_check_token_style_fails_when_element_is_missing():
     driver._watchdog.cancel()
 
 
+def test_check_token_style_fails_when_token_is_missing():
+    driver = SmokeDriver(_noop_script)
+    window = FakeWindow(replies=("|missing-token",))
+
+    ok = driver.check_token_style(window, "button.primary", "backgroundColor", "brand")
+
+    assert ok is False
+    assert len(driver.failures) == 1
+    message = driver.failures[0]
+    assert "--brand" in message
+    assert "未定义或为空" in message
+    driver._watchdog.cancel()
+
+
+def test_check_token_style_fails_when_body_is_missing():
+    driver = SmokeDriver(_noop_script)
+    window = FakeWindow(replies=("|missing-body",))
+
+    ok = driver.check_token_style(window, "button.primary", "backgroundColor", "brand")
+
+    assert ok is False
+    assert len(driver.failures) == 1
+    message = driver.failures[0]
+    assert "document.body" in message
+    assert "--brand" in message
+    driver._watchdog.cancel()
+
+
 def test_check_token_style_js_embeds_selector_property_and_token():
-    """探针 JS 必须真的带上入参——防「写死某个选择器」的实现。"""
+    """探针 JS 必须真的带上入参——防「写死某个选择器」的实现，且不用 transparent 兜底空 token。"""
     driver = SmokeDriver(_noop_script)
     window = FakeWindow(replies=("a|a",))
 
@@ -244,6 +272,9 @@ def test_check_token_style_js_embeds_selector_property_and_token():
     assert "output.display" in js
     assert "--text-dim" in js
     assert "color" in js
+    assert "transparent" not in js
+    assert "|missing-token" in js
+    assert "|missing-body" in js
     driver._watchdog.cancel()
 
 
