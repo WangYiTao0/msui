@@ -502,3 +502,114 @@ def test_rewrite_links_falls_back_on_cross_drive_relpath_valueerror(tmp_path, mo
     rewritten = docgen._rewrite_links('<a href="../other.txt#sec">外部</a>', page, tmp_path / "out", {})
     assert extra.resolve().as_uri() in rewritten
     assert "#sec" in rewritten
+
+
+def test_check_output_parses_each_page_html_info_once(tmp_path, monkeypatch):
+    """20 页多标题站点中，_check_output 只对每页解析一次 _HtmlInfo（不随链接数平方增长）。"""
+    page_count = 20
+    section_count = 20
+    files: dict[str, str] = {}
+    for i in range(page_count):
+        name = "README.md" if i == 0 else f"page-{i:02d}.md"
+        next_name = "README.md" if i == page_count - 1 else f"page-{i + 1:02d}.md"
+        lines = [f"# 页面 {i}", ""]
+        for j in range(1, section_count + 1):
+            lines.append(f"## 节 {j}")
+            lines.append("")
+            lines.append("<!-- 无需例子：性能回归桩页 -->")
+            lines.append("")
+            lines.append(f"[本页](#节-{j}) [下页]({next_name}#节-{j})")
+            lines.append("")
+        files[name] = "\n".join(lines)
+
+    src = _write(tmp_path / "docs", files)
+    out = tmp_path / "html"
+    pages = docgen.find_pages(src)
+    assert len(pages) == page_count
+
+    written, problems = docgen._assemble(pages, out)
+    assert problems == []
+
+    real_html_info = docgen._HtmlInfo
+    calls = 0
+
+    class CountingHtmlInfo(real_html_info):
+        def __init__(self, text: str):
+            nonlocal calls
+            calls += 1
+            super().__init__(text)
+
+    monkeypatch.setattr(docgen, "_HtmlInfo", CountingHtmlInfo)
+    assert docgen._check_output(written, out) == []
+    assert calls == len(pages)
+
+    # 坏锚点在缓存下依然会被准确拦截
+    broken = dict(written)
+    broken["index.html"] = broken["index.html"].replace("</body>", '<a href="page-01.html#不存在">坏锚</a></body>')
+    bad_problems = docgen._check_output(broken, out)
+    assert any("锚点不存在" in p and "page-01.html#不存在" in p for p in bad_problems)
+
+
+def test_check_caches_html_info_per_target_file(tmp_path, monkeypatch):
+    """check() 对同一目标文件（md 或本地 html）只解析一次 _HtmlInfo，不随链接数重复解析。"""
+    ext_html = (
+        "<!doctype html><html><body>"
+        "<!-- EXT_TARGET_MARKER -->"
+        '<h2 id="a1">A1</h2><h2 id="a2">A2</h2><h2 id="a3">A3</h2>'
+        "</body></html>"
+    )
+    other_md = "\n".join([
+        "# 目标页",
+        "",
+        "## 目标节 1",
+        "<!-- 无需例子：测试 -->",
+        "",
+        "## 目标节 2",
+        "<!-- 无需例子：测试 -->",
+        "",
+        "## 目标节 3",
+        "<!-- 无需例子：测试 -->",
+        "",
+        "[回首页 1](README.md#首页节-1) [回首页 2](README.md#首页节-2)",
+        "[外部 1](ext.html#a1) [外部 2](ext.html#a2) [外部 3](ext.html#a3)",
+    ])
+    readme_md = "\n".join([
+        "# 首页",
+        "",
+        "## 首页节 1",
+        "<!-- 无需例子：测试 -->",
+        "",
+        "## 首页节 2",
+        "<!-- 无需例子：测试 -->",
+        "",
+        "[本页 1](#首页节-1) [本页 2](#首页节-2)",
+        "[目标 1](other.md#目标节-1) [目标 2](other.md#目标节-2) [目标 3](other.md#目标节-3)",
+        "[外部 1](ext.html#a1) [外部 2](ext.html#a2) [外部 3](ext.html#a3)",
+    ])
+    src = _write(tmp_path / "docs", {"README.md": readme_md, "other.md": other_md, "ext.html": ext_html})
+    pages = docgen.find_pages(src)
+
+    real_html_info = docgen._HtmlInfo
+    parsed_texts: list[str] = []
+
+    class RecordingHtmlInfo(real_html_info):
+        def __init__(self, text: str):
+            parsed_texts.append(text)
+            super().__init__(text)
+
+    monkeypatch.setattr(docgen, "_HtmlInfo", RecordingHtmlInfo)
+    assert docgen.check(pages) == []
+
+    # ext.html 被两页共引用 6 次，只解析 1 次
+    assert sum("EXT_TARGET_MARKER" in t for t in parsed_texts) == 1
+    # 渲染后带标题 id 的 README.md / other.md 各自只被 check() 解析 1 次
+    assert sum('id="首页节-1"' in t for t in parsed_texts) == 1
+    assert sum('id="目标节-1"' in t for t in parsed_texts) == 1
+    # 总调用：2 份 md 各在 _render 内 1 次 + check() 缓存 1 次 + ext.html 1 次 = 5
+    assert len(parsed_texts) == 2 * len(pages) + 1
+
+    # 坏锚点在缓存下依然会被准确拦截
+    (src / "README.md").write_text(readme_md + "\n[坏锚](other.md#没有这节) [坏外锚](ext.html#missing)\n", encoding="utf-8")
+    bad = docgen.check(docgen.find_pages(src))
+    assert any("锚点不存在 other.md#没有这节" in p for p in bad)
+    assert any("锚点不存在 ext.html#missing" in p for p in bad)

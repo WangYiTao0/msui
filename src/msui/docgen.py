@@ -297,12 +297,18 @@ def check(pages: list[Page], *, names: Iterable[str] = (), allow: Iterable[str] 
     md = _markdown()
     names, allow = list(names), list(allow)
     problems: list[str] = []
-    cache: dict[Path, str] = {}
+    info_cache: dict[Path, _HtmlInfo] = {}
 
-    def rendered(path: Path) -> str:
-        if path not in cache:
-            cache[path] = _render(md, path.read_text(encoding="utf-8"))[0]
-        return cache[path]
+    def html_info(path: Path) -> _HtmlInfo:
+        key = path.resolve()
+        if key not in info_cache:
+            html_text = (
+                _render(md, key.read_text(encoding="utf-8"))[0]
+                if key.suffix.lower() == ".md"
+                else key.read_text(encoding="utf-8")
+            )
+            info_cache[key] = _HtmlInfo(html_text)
+        return info_cache[key]
 
     for page in pages:
         where = page.src
@@ -314,8 +320,7 @@ def check(pages: list[Page], *, names: Iterable[str] = (), allow: Iterable[str] 
         if shutil.which("d2") is None:
             for lineno in _d2_blocks(md, text):
                 problems.append(f"{where}:{lineno}: 有 d2 流程图，但{_D2_HINT}")
-        body = rendered(page.src)
-        info = _HtmlInfo(body)
+        info = html_info(page.src)
         problems.extend(f"{where}: {p}" for p in info.problems)
         if info.duplicate_ids:
             problems.append(f"{where}: id 重复 {', '.join(sorted(info.duplicate_ids))}")
@@ -329,8 +334,7 @@ def check(pages: list[Page], *, names: Iterable[str] = (), allow: Iterable[str] 
                 continue
             if not anchor or target.suffix.lower() not in (".md", ".html", ".htm"):
                 continue
-            target_html = rendered(target) if target.suffix.lower() == ".md" else target.read_text(encoding="utf-8")
-            if anchor not in _HtmlInfo(target_html).ids:
+            if anchor not in html_info(target).ids:
                 problems.append(f"{where}:{_line_of(text, link)}: 锚点不存在 {unquote(link)}")
     return problems
 
@@ -483,9 +487,10 @@ def _check_output(written: dict[str, str], out_dir: Path) -> list[str]:
     """连侧栏和改写后的链接一起核对；还没写盘的页从本批产物里读。"""
     out_dir = out_dir.resolve()
     planned = {(out_dir / name).resolve(): text for name, text in written.items()}
+    infos = {path: _HtmlInfo(text) for path, text in planned.items()}
     problems = []
-    for path, text in planned.items():
-        for link in sorted(set(_HtmlInfo(text).links)):
+    for path, info in infos.items():
+        for link in sorted(set(info.links)):
             local = _local_target(link, path)
             if local is None:
                 continue
@@ -493,7 +498,7 @@ def _check_output(written: dict[str, str], out_dir: Path) -> list[str]:
             if target not in planned and not target.exists():
                 problems.append(f"{path.name}: 产物里的链接指向不存在的文件 {unquote(link)}")
                 continue
-            if anchor and target in planned and anchor not in _HtmlInfo(planned[target]).ids:
+            if anchor and target in infos and anchor not in infos[target].ids:
                 problems.append(f"{path.name}: 产物里的锚点不存在 {unquote(link)}")
     return problems
 
