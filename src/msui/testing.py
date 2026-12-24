@@ -676,20 +676,34 @@ def _css_selectors(css: str, *, normalize: bool = True) -> list[str]:
     return found
 
 
+def _base_selector_set(base_css: str | None) -> set[str]:
+    if base_css is None:
+        base_css = base_css_path().read_text(encoding="utf-8")
+    return set(_css_selectors(base_css))
+
+
+def _match_redefined(selectors: Iterable[str], taken: Collection[str]) -> list[str]:
+    hits: list[str] = []
+    seen: set[str] = set()
+    for selector in selectors:
+        if selector in taken and selector not in seen:
+            seen.add(selector)
+            hits.append(selector)
+    return hits
+
+
 def redefined_base_selectors(css: str, *, base_css: str | None = None) -> list[str]:
     """`css` 里与 base.css 已有选择器重名的那些（按出现顺序、去重）。空 = 干净。
 
     `base_css` 默认读包内 base.css——消费者装的是哪一版 msui，就按哪一版的
     选择器清单比对；显式传入只为自证测试。
     """
-    if base_css is None:
-        base_css = base_css_path().read_text(encoding="utf-8")
-    taken = set(_css_selectors(base_css))
-    hits: list[str] = []
-    for selector in _css_selectors(css):
-        if selector in taken and selector not in hits:
-            hits.append(selector)
-    return hits
+    if not css.strip():
+        return []
+    selectors = _css_selectors(css)
+    if not selectors:
+        return []
+    return _match_redefined(selectors, _base_selector_set(base_css))
 
 
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -711,6 +725,7 @@ def scan_base_redefinitions(
     ASSET_NAMES）以及调用方显式指定的 `exclude_dirs`。空字典 = 干净。
     """
     offenders: dict[Path, list[str]] = {}
+    taken: set[str] | None = None
     for path in sorted(scan_dir.rglob("*")):
         if not path.is_file() or path.name in skipped_names or _is_excluded(path, scan_dir, exclude_dirs):
             continue
@@ -722,7 +737,14 @@ def scan_base_redefinitions(
             css = "\n".join(_STYLE_BLOCK_RE.findall(html))
         else:
             continue
-        hits = redefined_base_selectors(css, base_css=base_css)
+        if not css.strip():
+            continue
+        selectors = _css_selectors(css)
+        if not selectors:
+            continue
+        if taken is None:
+            taken = _base_selector_set(base_css)
+        hits = _match_redefined(selectors, taken)
         if hits:
             offenders[path] = hits
     return offenders

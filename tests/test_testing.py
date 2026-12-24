@@ -762,6 +762,86 @@ def test_the_redefinition_report_names_file_selector_and_the_way_out(tmp_path: P
     assert "开票回 msui" in text
 
 
+def test_scan_base_redefinitions_parses_base_css_at_most_once_across_many_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """多文件目录下惰性预解析 base.css：整次扫描至多读盘并解析 1 次。"""
+    from msui.testing import scan_base_redefinitions
+
+    base_text = base_css_path().read_text(encoding="utf-8")
+    read_count = 0
+    base_parse_count = 0
+
+    class _StubBasePath:
+        def read_text(self, *, encoding: str = "utf-8") -> str:
+            nonlocal read_count
+            read_count += 1
+            return base_text
+
+    orig_css_selectors = msui_testing._css_selectors
+
+    def _spy_css_selectors(css: str, *, normalize: bool = True) -> list[str]:
+        nonlocal base_parse_count
+        if css == base_text:
+            base_parse_count += 1
+        return orig_css_selectors(css, normalize=normalize)
+
+    monkeypatch.setattr(msui_testing, "base_css_path", lambda: _StubBasePath())
+    monkeypatch.setattr(msui_testing, "_css_selectors", _spy_css_selectors)
+
+    (tmp_path / "a.css").write_text(".mine-a { gap: 4px; }\nbutton { padding: 0; }", encoding="utf-8")
+    (tmp_path / "b.css").write_text(".mine-b { gap: 8px; }", encoding="utf-8")
+    (tmp_path / "empty.css").write_text("   \n\t  ", encoding="utf-8")
+    (tmp_path / "p1.html").write_text("<style>.card { margin: 0; }</style>", encoding="utf-8")
+    (tmp_path / "p2.html").write_text("<div>no inline style</div>", encoding="utf-8")
+    (tmp_path / "p3.html").write_text("<style>   </style>", encoding="utf-8")
+
+    assert scan_base_redefinitions(tmp_path) == {
+        tmp_path / "a.css": ["button"],
+        tmp_path / "p1.html": [".card"],
+    }
+    assert read_count == 1
+    assert base_parse_count == 1
+
+
+def test_scan_base_redefinitions_skips_base_css_when_html_has_no_styles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """纯无 <style>（或仅注释/空白 <style>）HTML 目录不触发 base.css 读盘与解析。"""
+    from msui.testing import scan_base_redefinitions
+
+    base_text = base_css_path().read_text(encoding="utf-8")
+    read_count = 0
+    base_parse_count = 0
+
+    class _StubBasePath:
+        def read_text(self, *, encoding: str = "utf-8") -> str:
+            nonlocal read_count
+            read_count += 1
+            return base_text
+
+    orig_css_selectors = msui_testing._css_selectors
+
+    def _spy_css_selectors(css: str, *, normalize: bool = True) -> list[str]:
+        nonlocal base_parse_count
+        if css == base_text:
+            base_parse_count += 1
+        return orig_css_selectors(css, normalize=normalize)
+
+    monkeypatch.setattr(msui_testing, "base_css_path", lambda: _StubBasePath())
+    monkeypatch.setattr(msui_testing, "_css_selectors", _spy_css_selectors)
+
+    (tmp_path / "index.html").write_text("<main><h1>hello</h1></main>", encoding="utf-8")
+    (tmp_path / "commented.html").write_text(
+        "<!-- <style>button { color: red; }</style> --><p>clean</p>", encoding="utf-8"
+    )
+    (tmp_path / "blank_style.htm").write_text("<style>\n  \n</style>", encoding="utf-8")
+
+    assert scan_base_redefinitions(tmp_path) == {}
+    assert read_count == 0
+    assert base_parse_count == 0
+
+
 def _parse_rgba(rgba: str) -> tuple[int, int, int, float]:
     match = re.fullmatch(
         r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)", rgba.strip()
