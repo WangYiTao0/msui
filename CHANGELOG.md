@@ -6,7 +6,7 @@
 
 ### 新增
 
-- **新一代 React 桌面组件库（`@msui/react`）**：同仓新增 React 19 + Tailwind CSS v4 共享组件底座，与老版 Python `msui` 共用同一份 `tokens.css` / `tokens-light.css` 唯一色源并配零字面色值自动化闸门，随 Release 同步发布 `.tgz` 包供 `MSLaunchpad` 主壳与未来 Tauri 秒开插件安装。
+- **新一代 React 桌面组件库（`@msui/react`）**：同仓新增 React 19 + Tailwind CSS v4 共享组件底座，与老版 Python `msui` 共用同一份 `tokens.css` / `tokens-light.css` 唯一色源并配零字面色值自动化闸门，随 Release 同步发布 `.tgz` 包供 桌面宿主主壳与未来 Tauri 秒开插件安装。
 - **9 组基础视觉件**：提供按钮/图标按钮、输入框/表单行/下拉/多行输入、开关与复选框、滑动下划线分段标签（`SlidingTabs`）、模态框（`Dialog`）、侧抽屉（`Drawer`）、语义徽章/状态圆点、状态提示条（`Notice`）、卡片/读数卡、空态与骨架屏。
 - **8 件高阶交互组件**：统一换肤集成全局消息弹窗与异步任务流转（`sonner`）、`Ctrl+K` 快捷命令面板（`cmdk`）、防边缘裁切的气泡/弹层/下拉菜单（`floating-ui`）、排序筛选宽表（`TanStack Table`）、文件拖拽上传与桌面原生选文件桥接（`react-dropzone`）、中文日历与日期范围选择（`react-day-picker`）、拖拽排序列表（`dnd-kit`）以及等宽数字平滑滚动（`number-flow`）。
 - **桌面运行时与运行日志区**：沉淀 `MsuiProvider`、`useTheme`、`useZoom`（75%–150%）、`useBridge`（透明兼容 Tauri / `pywebview` / 浏览器 Mock）与两层折叠 `RunLogViewer`。
