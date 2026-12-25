@@ -95,3 +95,149 @@ async function flush() { for(let i=0;i<10;i++) await Promise.resolve(); }
         capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="需要 node 运行导出交互测试")
+def test_export_log_coexists_with_runlog_and_nested_list():
+    script = r'''
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync(process.argv[1], 'utf8');
+
+function createEl(tag, attrs = {}) {
+  const el = {
+    tag,
+    attrs: { ...attrs },
+    children: [],
+    parentNode: null,
+    parentElement: null,
+    className: '',
+    textContent: '',
+    hidden: false,
+    disabled: false,
+    scrollTop: 0,
+    scrollHeight: 0,
+    clientHeight: 0,
+    listeners: {},
+    classList: { toggle() {} },
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    matches(sel) {
+      const m = /^\[([^\]]+)\]$/.exec(sel);
+      return !!(m && (m[1] in this.attrs));
+    },
+    closest(sel) {
+      let cur = this;
+      while (cur) {
+        if (cur.matches(sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    },
+    appendChild(child) {
+      child.parentNode = this;
+      child.parentElement = this;
+      this.children.push(child);
+      return child;
+    },
+    insertBefore(child, ref) {
+      if (ref == null) return this.appendChild(child);
+      const idx = this.children.indexOf(ref);
+      if (idx === -1) {
+        const err = new Error('NotFoundError: reference node is not a child of this node');
+        err.name = 'NotFoundError';
+        throw err;
+      }
+      child.parentNode = this;
+      child.parentElement = this;
+      this.children.splice(idx, 0, child);
+      return child;
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = node => {
+        for (const c of node.children) {
+          if (c.matches(sel)) out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+    addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+  };
+  return el;
+}
+
+function runScenario(root) {
+  let getLogCalls = 0;
+  let intervalCalls = 0;
+  const ctx = {
+    Promise,
+    setInterval() { intervalCalls++; return intervalCalls; },
+    clearInterval() {},
+    pywebview: { api: { get_log() { getLogCalls++; return { lines: [], runs: [], last: 0 }; } } },
+    document: {
+      readyState: 'complete',
+      body: root,
+      createElement: tag => createEl(tag),
+      querySelectorAll: sel => root.querySelectorAll(sel),
+      querySelector: sel => root.querySelector(sel),
+    },
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  return { getLogCalls, intervalCalls };
+}
+
+// 场景 1：独立导出按钮与 section[data-runlog] 共用父容器
+{
+  const body = createEl('body');
+  const main = body.appendChild(createEl('main'));
+  const button = main.appendChild(createEl('button', { 'data-msui-export-log': '' }));
+  const section = main.appendChild(createEl('section', { 'data-runlog': 'get_log' }));
+  const logList = section.appendChild(createEl('div', { 'data-runlog-list': '' }));
+
+  const { getLogCalls, intervalCalls } = runScenario(body);
+  assert.equal(button._msuiExportBound, true);
+  assert.equal(section._msuiRunlogBound, true);
+  assert.equal(getLogCalls, 1);
+  assert.equal(intervalCalls, 1);
+  const status = main.querySelector('[data-msui-export-status]');
+  assert.ok(status);
+  assert.equal(status.parentNode, main);
+  assert.equal(status.getAttribute('role'), 'status');
+  assert.deepEqual(section.children, [logList]);
+}
+
+// 场景 2：[data-runlog-list] 嵌套在包装容器内
+{
+  const body = createEl('body');
+  const section = body.appendChild(createEl('section', { 'data-runlog': 'get_log' }));
+  const header = section.appendChild(createEl('div'));
+  const button = header.appendChild(createEl('button', { 'data-msui-export-log': '' }));
+  const wrap = section.appendChild(createEl('div'));
+  const logList = wrap.appendChild(createEl('div', { 'data-runlog-list': '' }));
+
+  const { getLogCalls, intervalCalls } = runScenario(body);
+  assert.equal(button._msuiExportBound, true);
+  assert.equal(section._msuiRunlogBound, true);
+  assert.equal(getLogCalls, 1);
+  assert.equal(intervalCalls, 1);
+  const status = section.querySelector('[data-msui-export-status]');
+  assert.ok(status);
+  assert.equal(status.parentNode, wrap);
+  assert.equal(status.getAttribute('role'), 'status');
+  assert.deepEqual(wrap.children, [status, logList]);
+}
+
+console.log('coexist & nested list passed');
+'''
+    result = subprocess.run(
+        ["node", "-e", script, str(Path(__file__).resolve().parents[1] / "src/msui/runlog.js")],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
