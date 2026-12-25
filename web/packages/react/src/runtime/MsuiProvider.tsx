@@ -14,9 +14,9 @@ export interface MsuiProviderProps {
   zoomOptions?: Omit<UseZoomOptions, "bridge">;
   /** 是否在缩放快捷键触发时于右下角渲染轻量百分比浮标（默认 true） */
   showZoomToast?: boolean;
-  /** 是否把桥接接入主题同步（默认：仅显式传入 bridge 时启用） */
+  /** 是否把桥接接入主题同步（默认：显式传入 bridge 或检测到非 mock 宿主时启用） */
   syncThemeWithBridge?: boolean;
-  /** 是否把桥接接入缩放同步（默认：仅显式传入 bridge 时启用） */
+  /** 是否把桥接接入缩放同步（默认：显式传入 bridge 或检测到非 mock 宿主时启用） */
   syncZoomWithBridge?: boolean;
   children?: ReactNode;
 }
@@ -25,8 +25,9 @@ interface MsuiShellInnerProps {
   themeOptions?: Omit<UseThemeOptions, "bridge">;
   zoomOptions?: Omit<UseZoomOptions, "bridge">;
   showZoomToast: boolean;
-  syncThemeWithBridge: boolean;
-  syncZoomWithBridge: boolean;
+  explicitBridge: boolean;
+  syncThemeWithBridge?: boolean;
+  syncZoomWithBridge?: boolean;
   children: ReactNode;
 }
 
@@ -34,18 +35,22 @@ function MsuiShellInner({
   themeOptions,
   zoomOptions,
   showZoomToast,
+  explicitBridge,
   syncThemeWithBridge,
   syncZoomWithBridge,
   children,
 }: MsuiShellInnerProps) {
   const bridge = useBridge();
+  const defaultSync = explicitBridge || bridge.mode !== "mock";
+  const resolvedSyncTheme = syncThemeWithBridge ?? defaultSync;
+  const resolvedSyncZoom = syncZoomWithBridge ?? defaultSync;
   const theme = useTheme({
     ...themeOptions,
-    bridge: syncThemeWithBridge ? bridge : undefined,
+    bridge: resolvedSyncTheme ? bridge : undefined,
   });
   const zoom = useZoom({
     ...zoomOptions,
-    bridge: syncZoomWithBridge ? bridge : undefined,
+    bridge: resolvedSyncZoom ? bridge : undefined,
   });
 
   return (
@@ -77,15 +82,15 @@ export function MsuiProvider({
   syncZoomWithBridge,
   children,
 }: MsuiProviderProps) {
-  const defaultSync = Boolean(bridge);
   return (
     <BridgeProvider bridge={bridge} options={bridgeOptions}>
       <MsuiShellInner
         themeOptions={themeOptions}
         zoomOptions={zoomOptions}
         showZoomToast={showZoomToast}
-        syncThemeWithBridge={syncThemeWithBridge ?? defaultSync}
-        syncZoomWithBridge={syncZoomWithBridge ?? defaultSync}
+        explicitBridge={Boolean(bridge)}
+        syncThemeWithBridge={syncThemeWithBridge}
+        syncZoomWithBridge={syncZoomWithBridge}
       >
         {children}
       </MsuiShellInner>

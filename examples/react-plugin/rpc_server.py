@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import deque
 from datetime import datetime
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,16 +21,21 @@ import time
 from typing import Any
 
 TOKEN_HEADER = "x-mslaunchpad-token"
+MAX_BODY_BYTES = 1024 * 1024  # 1 MiB
+MAX_LOG_LINES = 2000
+MAX_LOG_RUNS = 500
+ALLOWED_METHODS: frozenset[str] = frozenset({"ping", "run_demo_task", "get_log"})
 
 
 class SimpleRunLog:
     """线程安全的轻量运行日志缓冲，返回结构与 @msui/react RunLogSincePayload 完全对齐。"""
 
-    def __init__(self) -> None:
+    def __init__(self, max_lines: int = MAX_LOG_LINES, max_runs: int = MAX_LOG_RUNS) -> None:
         self._lock = threading.Lock()
         self._seq = 0
-        self._lines: list[dict[str, Any]] = []
-        self._runs: dict[int, dict[str, Any]] = {}
+        self._lines: deque[dict[str, Any]] = deque(maxlen=max_lines)
+        self._runs: deque[dict[str, Any]] = deque(maxlen=max_runs)
+        self._runs_by_id: dict[int, dict[str, Any]] = {}
 
     @staticmethod
     def _now() -> str:
@@ -39,7 +45,10 @@ class SimpleRunLog:
         with self._lock:
             self._seq += 1
             run_id = self._seq
-            self._runs[run_id] = {
+            if self._runs.maxlen is not None and len(self._runs) >= self._runs.maxlen:
+                evicted = self._runs.popleft()
+                self._runs_by_id.pop(evicted["id"], None)
+            entry = {
                 "id": run_id,
                 "name": name,
                 "start": self._now(),
@@ -47,6 +56,8 @@ class SimpleRunLog:
                 "result": "",
                 "_updated": run_id,
             }
+            self._runs.append(entry)
+            self._runs_by_id[run_id] = entry
             return run_id
 
     def append(self, level: str, text: str, run_id: int | None = None) -> int:
@@ -66,7 +77,7 @@ class SimpleRunLog:
 
     def finish_run(self, run_id: int, status: str, result: str = "") -> None:
         with self._lock:
-            run = self._runs.get(run_id)
+            run = self._runs_by_id.get(run_id)
             if not run:
                 return
             self._seq += 1
@@ -85,7 +96,7 @@ class SimpleRunLog:
                     "status": r["status"],
                     "result": r["result"],
                 }
-                for r in self._runs.values()
+                for r in self._runs
                 if r["_updated"] > seq
             ]
             return {"lines": lines, "runs": runs, "last": self._seq}
@@ -183,10 +194,13 @@ def build_server(host: str, port: int, token: str, api: PluginApi) -> ThreadingH
 
             try:
                 length = int(self.headers.get("Content-Length", "0"))
+                if length < 0 or length > MAX_BODY_BYTES:
+                    self._send_json(413, {"ok": False, "error": "请求体超过大小限制（最大 1 MiB）"})
+                    return
                 body = json.loads(self.rfile.read(length).decode("utf-8"))
                 method = body.get("method", "")
                 args = body.get("args", [])
-                if not isinstance(method, str) or method.startswith("_"):
+                if not isinstance(method, str) or method not in ALLOWED_METHODS:
                     raise ValueError(f"不允许调用的方法：{method}")
                 fn = getattr(api, method, None)
                 if not callable(fn):

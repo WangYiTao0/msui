@@ -10,6 +10,7 @@ const srcDir = resolve(reactPkgDir, "src");
 const generatedDir = resolve(srcDir, "styles/generated");
 const repoRoot = resolve(reactPkgDir, "../../..");
 const showcaseSrcDir = resolve(repoRoot, "web/apps/showcase/src");
+const examplePluginSrcDir = resolve(repoRoot, "examples/react-plugin/frontend/src");
 const pythonMsuiDir = resolve(repoRoot, "src/msui");
 
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
@@ -84,6 +85,26 @@ describe("tokens & style gate", () => {
 
   it("contains zero literal color values across showcase src", () => {
     const files = collectSourceFiles(showcaseSrcDir);
+    expect(files.length).toBeGreaterThan(0);
+
+    const violations: string[] = [];
+    for (const file of files) {
+      const content = readFileSync(file, "utf-8");
+      const rel = relative(repoRoot, file);
+      for (const { label, regex } of LITERAL_COLOR_PATTERNS) {
+        regex.lastIndex = 0;
+        const matches = content.match(regex);
+        if (matches && matches.length > 0) {
+          violations.push(`${rel} [${label}]: ${matches.join(", ")}`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("contains zero literal color values across examples/react-plugin/frontend/src", () => {
+    const files = collectSourceFiles(examplePluginSrcDir);
     expect(files.length).toBeGreaterThan(0);
 
     const violations: string[] = [];

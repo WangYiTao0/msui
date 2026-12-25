@@ -28,14 +28,15 @@ export function FeedbackSection() {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader>
-          <div>
+        <CardHeader className="flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1">
             <CardTitle>加载骨架屏与空态引导（Skeleton / EmptyState）</CardTitle>
             <CardDescription>
               切换三种界面状态，对比首屏骨架占位、无数据引导与真实报价历史列表。
             </CardDescription>
           </div>
           <SlidingTabs
+            className="shrink-0"
             aria-label="切换加载中、无数据或正常态"
             value={viewState}
             onValueChange={(next) => setViewState(next as ViewState)}

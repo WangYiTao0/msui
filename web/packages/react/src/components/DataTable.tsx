@@ -304,6 +304,9 @@ export function DataTable<TData extends RowData>({
                 {headerGroup.headers.map((header) => {
                   const canSort = header.column.getCanSort();
                   const sorted = header.column.getIsSorted();
+                  const align = (
+                    header.column.columnDef.meta as { align?: "left" | "center" | "right" } | undefined
+                  )?.align;
                   return (
                     <th
                       key={header.id}
@@ -321,13 +324,18 @@ export function DataTable<TData extends RowData>({
                         headerPadding,
                         "whitespace-nowrap font-medium select-none",
                         header.column.id === "__msui_select" && "w-9 text-center",
+                        align === "right" && "text-right",
+                        align === "center" && "text-center",
                       )}
                     >
                       {header.isPlaceholder ? null : canSort ? (
                         <button
                           type="button"
                           onClick={header.column.getToggleSortingHandler()}
-                          className="inline-flex items-center gap-1 text-left font-medium text-text-dim transition-colors hover:text-text"
+                          className={cn(
+                            "inline-flex items-center gap-1 font-medium text-text-dim transition-colors hover:text-text",
+                            align === "right" ? "ml-auto text-right" : "text-left",
+                          )}
                         >
                           {flexRender(
                             header.column.columnDef.header,
@@ -409,18 +417,25 @@ export function DataTable<TData extends RowData>({
                           : "bg-card hover:bg-card-hover",
                     )}
                   >
-                    {row.getAllCells().map((cell) => (
-                      <td
-                        key={cell.id}
-                        className={cn(
-                          cellPadding,
-                          "text-text",
-                          cell.column.id === "__msui_select" && "w-9 text-center",
-                        )}
-                      >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
-                    ))}
+                    {row.getAllCells().map((cell) => {
+                      const align = (
+                        cell.column.columnDef.meta as { align?: "left" | "center" | "right" } | undefined
+                      )?.align;
+                      return (
+                        <td
+                          key={cell.id}
+                          className={cn(
+                            cellPadding,
+                            "text-text",
+                            cell.column.id === "__msui_select" && "w-9 text-center",
+                            align === "right" && "text-right",
+                            align === "center" && "text-center",
+                          )}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      );
+                    })}
                   </tr>
                 );
               })

@@ -104,8 +104,9 @@ export function TableSection() {
       {
         accessorKey: "quantity",
         header: "计划件数",
+        meta: { align: "right" },
         cell: (info) => (
-          <span className="font-mono tabular-nums text-text">
+          <span className="block text-right font-mono tabular-nums text-text">
             {Number(info.getValue()).toLocaleString("zh-CN")}
           </span>
         ),

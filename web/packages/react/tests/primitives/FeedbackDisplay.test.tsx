@@ -27,12 +27,16 @@ describe("Badge, StatusDot, Notice, Card, StatCard, EmptyState & Skeleton", () =
         <Badge tone="warn" variant="outline">
           待更新
         </Badge>
+        <Badge tone="neutral" variant="solid">
+          中性实色
+        </Badge>
         <StatusDot tone="error" aria-label="连接中断" />
       </div>,
     );
 
     expect(screen.getByText("运行正常")).toBeInTheDocument();
     expect(screen.getByText("待更新")).toBeInTheDocument();
+    expect(screen.getByText("中性实色")).toHaveClass("bg-text", "text-card");
     expect(screen.getByRole("img", { name: "连接中断" })).toBeInTheDocument();
   });
 

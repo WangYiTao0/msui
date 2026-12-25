@@ -276,7 +276,6 @@ export function RunLogViewer({
         atBottomRef.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
       }
 
-      const droppedIds: number[] = [];
       setInternal((prev) => {
         const mergedRuns: Record<number, RunLogRun> = { ...prev.runs };
         for (const r of incomingRuns) {
@@ -285,21 +284,12 @@ export function RunLogViewer({
         const mergedLines =
           incomingLines.length > 0 ? [...prev.lines, ...incomingLines] : prev.lines;
         const pruned = pruneLogState(mergedLines, mergedRuns, maxLines, maxRuns);
-        droppedIds.push(...pruned.droppedRunIds);
         return {
           lines: pruned.lines,
           runs: pruned.runs,
           shownCount: prev.shownCount + incomingLines.length,
         };
       });
-
-      if (droppedIds.length > 0) {
-        setUserExpanded((prev) => {
-          const next = { ...prev };
-          for (const id of droppedIds) delete next[id];
-          return next;
-        });
-      }
 
       // 折叠着时新到告警/失败：临时展开，不写回 localStorage；首轮历史不触发
       if (collapsedRef.current && alarm && fresh) {
@@ -413,6 +403,22 @@ export function RunLogViewer({
       shownCount: rawLines.length,
     };
   }, [isControlled, internal, controlledLines, controlledRuns, clearedSeq, maxLines, maxRuns]);
+
+  // 清理已从 runMap 裁剪掉的运行折叠覆盖记录（兼容 React 19 并发渲染）
+  useEffect(() => {
+    setUserExpanded((prev) => {
+      let changed = false;
+      const next: Record<number, boolean> = {};
+      for (const [key, val] of Object.entries(prev)) {
+        if (Number(key) in runMap) {
+          next[Number(key)] = val;
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [runMap]);
 
   // 按序号交错构建散行与运行分组，并找出最新一组 id
   const { entries, latestRunId } = useMemo(() => {

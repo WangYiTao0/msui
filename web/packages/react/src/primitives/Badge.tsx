@@ -75,7 +75,7 @@ const BADGE_VARIANT_TONE_CLASSES: Record<BadgeVariant, Record<Tone, string>> = {
     error: "bg-error-bg text-error",
   },
   solid: {
-    neutral: "bg-btn-bg text-text",
+    neutral: "border border-transparent bg-text text-card",
     info: "bg-info text-bg",
     ok: "bg-ok text-bg",
     warn: "bg-warn text-bg",

@@ -41,6 +41,8 @@ export interface SlidingTabsProps extends Omit<ComponentPropsWithRef<"div">, "on
   listClassName?: string;
   /** tabpanel 容器自定义类名 */
   panelClassName?: string;
+  /** 是否占满父容器宽度（默认 false，自适应内容宽度；带内联 content 面板时自动撑满） */
+  fullWidth?: boolean;
 }
 
 interface IndicatorRect {
@@ -60,6 +62,7 @@ export function SlidingTabs({
   className,
   listClassName,
   panelClassName,
+  fullWidth = false,
   ref,
   ...rest
 }: SlidingTabsProps) {
@@ -172,14 +175,18 @@ export function SlidingTabs({
   const activeItem = items.find((item) => item.value === activeValue);
 
   return (
-    <div ref={ref} className={cn("w-full", className)} {...rest}>
+    <div
+      ref={ref}
+      className={cn(fullWidth || hasPanels ? "w-full" : "w-fit max-w-full", className)}
+      {...rest}
+    >
       <div
         ref={listRef}
         role="tablist"
         aria-orientation="horizontal"
         aria-label={ariaLabel}
         className={cn(
-          "relative flex flex-wrap items-center gap-4 border-b border-border",
+          "relative flex flex-nowrap items-center gap-4 overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           listClassName,
         )}
       >
@@ -212,7 +219,7 @@ export function SlidingTabs({
               }}
               onKeyDown={(event) => handleKeyDown(event, index)}
               className={cn(
-                "relative -mb-px inline-flex cursor-pointer select-none items-center gap-1.5 border-b-2 border-transparent px-0.5 py-2 text-[13px] transition-colors duration-[var(--motion-fast)] ease-[var(--ease-out)]",
+                "relative -mb-px inline-flex shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-0.5 py-2 text-[13px] transition-colors duration-[var(--motion-fast)] ease-[var(--ease-out)]",
                 "focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2",
                 "disabled:cursor-not-allowed disabled:opacity-45",
                 isSelected
