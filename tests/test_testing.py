@@ -434,6 +434,47 @@ def test_theme_colors_preserves_cascade_after_top_level_at_statements(
     assert theme_colors("light", override)["brand"] == light_colors["brand"]
 
 
+def test_override_with_escaped_quote_namespace_and_light_only_at_statements(
+    colors: dict[str, str],
+):
+    """含转义引号的 @import、@namespace 及仅浅色覆写块在顶层 @ 语句之后仍能正确解析。"""
+    from msui.testing import _split_override
+
+    override = """
+    @charset "UTF-8";
+    @import "quoted\\";semi.css";
+    @import url(data:text/css;charset=utf-8,:root{--brand:#deadbe});
+    @namespace svg "http://www.w3.org/2000/svg";
+    :root { --brand: #112233; --muted: #1c1c20; }
+    @media (prefers-contrast: more) {
+      :root { --brand: #998877; }
+    }
+    :root[data-theme='light'] { --brand: #445566; }
+    """
+    plain, light = _split_override(override)
+    assert "#112233" in plain
+    assert "#deadbe" not in plain
+    assert "#998877" not in plain
+    assert "#445566" in light
+    assert theme_colors("dark", override)["brand"] == "#112233"
+    assert theme_colors("light", override)["brand"] == "#445566"
+
+    light_only = """
+    @charset "UTF-8";
+    @import url("light;extra.css");
+    @media (max-width: 700px) {
+      :root[data-theme='light'] { --brand: #998877; }
+    }
+    :root[data-theme='light'] { --brand: #445566; }
+    """
+    plain2, light2 = _split_override(light_only)
+    assert plain2 == ""
+    assert "#445566" in light2
+    assert "#998877" not in light2
+    assert theme_colors("dark", light_only)["brand"] == colors["brand"]
+    assert theme_colors("light", light_only)["brand"] == "#445566"
+
+
 # ---------------------------------------------------------------------------
 # 登记表结构约定
 # ---------------------------------------------------------------------------
@@ -895,6 +936,48 @@ def test_scan_base_redefinitions_reads_and_parses_base_css_once(
         tmp_path / "b.css": ["button"],
         tmp_path / "c.html": ["button"],
     }
+
+
+def test_scan_and_redefined_skip_base_css_when_styles_blank_or_no_selectors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """空白样式、无 <style> 或仅有注释/空选择器时短路返回，不触发 base.css 读盘与解析。"""
+    from msui.testing import redefined_base_selectors, scan_base_redefinitions
+
+    base_text = base_css_path().read_text(encoding="utf-8")
+    read_count = 0
+    base_parse_count = 0
+
+    class _StubBasePath:
+        def read_text(self, *, encoding: str = "utf-8") -> str:
+            nonlocal read_count
+            read_count += 1
+            return base_text
+
+    orig_css_selectors = msui_testing._css_selectors
+
+    def _spy_css_selectors(css: str, *, normalize: bool = True) -> list[str]:
+        nonlocal base_parse_count
+        if css == base_text:
+            base_parse_count += 1
+        return orig_css_selectors(css, normalize=normalize)
+
+    monkeypatch.setattr(msui_testing, "base_css_path", lambda: _StubBasePath())
+    monkeypatch.setattr(msui_testing, "_css_selectors", _spy_css_selectors)
+
+    (tmp_path / "index.html").write_text("<main><h1>hello</h1></main>", encoding="utf-8")
+    (tmp_path / "commented.html").write_text(
+        "<!-- <style>button { color: red; }</style> --><p>clean</p>", encoding="utf-8"
+    )
+    (tmp_path / "blank_style.htm").write_text("<style>\n  \n</style>", encoding="utf-8")
+    (tmp_path / "empty.css").write_text("   \n\t  ", encoding="utf-8")
+    (tmp_path / "comment_only.css").write_text("/* only comment */", encoding="utf-8")
+
+    assert scan_base_redefinitions(tmp_path) == {}
+    assert redefined_base_selectors("   \n  ") == []
+    assert redefined_base_selectors("/* comment */") == []
+    assert read_count == 0
+    assert base_parse_count == 0
 
 
 def _parse_rgba(rgba: str) -> tuple[int, int, int, float]:

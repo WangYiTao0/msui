@@ -183,7 +183,7 @@ def _local_target(link: str, base_file: Path) -> tuple[Path, str] | None:
 
 
 def find_pages(src_dir: Path) -> list[Page]:
-    """源目录下每份 md 一页（不进子目录）；README.md / index.md 出成 index.html 并排第一。"""
+    """源目录下每份 md 一页（不进子目录）；index.md（无则 README.md）出成 index.html 并排第一。"""
     src_dir = Path(src_dir)
     md_files = [p for p in sorted(src_dir.glob("*.md")) if p.is_file()]
     home = next((p for p in md_files if p.name.lower() == "index.md"), None)

@@ -104,7 +104,7 @@ _CHILD = textwrap.dedent(
 
 
 def _child(lock, hold_seconds: float) -> subprocess.Popen:
-    src = str(single_instance.__file__).rsplit("/msui/", 1)[0]
+    src = str(Path(__file__).resolve().parents[1] / "src")
     code = _CHILD.format(src=src, lock=str(lock))
     return subprocess.Popen(
         [sys.executable, "-c", code, str(hold_seconds)],

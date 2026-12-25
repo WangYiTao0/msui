@@ -535,6 +535,27 @@ def test_only_index_md_still_outputs_index_html(tmp_path, capsys):
     assert sorted(p.name for p in out.iterdir()) == ["index.html"]
 
 
+@pytest.mark.parametrize("home_name", ["README.md", "index.md"])
+def test_single_home_doc_outputs_index_html_first_in_sidebar(tmp_path, capsys, home_name):
+    src = _write(
+        tmp_path / "docs",
+        {
+            "00-other.md": GOOD.replace("示例说明", "其他说明"),
+            home_name: GOOD.replace("示例说明", "首页说明"),
+        },
+    )
+    out = tmp_path / "html"
+
+    code, text = _run(capsys, src, out)
+
+    assert code == 0, text
+    assert sorted(p.name for p in out.iterdir()) == ["00-other.html", "index.html"]
+    page = (out / "index.html").read_text(encoding="utf-8")
+    nav = re.search(r"<nav[^>]*>(.*?)</nav>", page, re.S).group(1)
+    nav_pages = [h for h in re.findall(r'href="([^"]+)"', nav) if not h.startswith("#")]
+    assert nav_pages == ["index.html", "00-other.html"]
+
+
 def test_find_pages_ignores_md_directories(tmp_path, capsys):
     src = _write(tmp_path / "docs", {"README.md": GOOD})
     (src / "notes.md").mkdir()

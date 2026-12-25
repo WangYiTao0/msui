@@ -2495,7 +2495,7 @@ class Api:
    复制），按钮 / 分段 / 开关 / 标签由 base.css 声明不可选——不要自己写
    user-select。
 4. HTML 直接写语义化标签（button/input/table/a/h1…），不写自定义配色；任何
-   颜色只允许 var(--token) 引用，禁止手写十六进制及 rgb()/rgba()/hsl()/hsla() 等字面色值。
+   颜色只允许 var(--token) 引用，禁止手写十六进制、rgb()/rgba()/hsl()/hsla() 或颜色名。
 5. 换色（默认不需要）：pages/ 里加 override.css，只覆写 :root 里同名 token
    变量值，并在 base.css 之后 <link> 它。浅色主题（默认不开）：base.css 之后
    <link> tokens-light.css，再给 <html> 设 data-theme="light"；品牌色底上的

@@ -735,10 +735,10 @@ def _base_selectors_set(base_css: str | None = None) -> set[str]:
     return set(_css_selectors(base_css))
 
 
-def _redefined_from_taken(css: str, taken: Collection[str]) -> list[str]:
+def _match_redefined(selectors: Iterable[str], taken: Collection[str]) -> list[str]:
     hits: list[str] = []
     seen: set[str] = set()
-    for selector in _css_selectors(css):
+    for selector in selectors:
         if selector in taken and selector not in seen:
             seen.add(selector)
             hits.append(selector)
@@ -751,7 +751,12 @@ def redefined_base_selectors(css: str, *, base_css: str | None = None) -> list[s
     `base_css` 默认读包内 base.css——消费者装的是哪一版 msui，就按哪一版的
     选择器清单比对；显式传入只为自证测试。
     """
-    return _redefined_from_taken(css, _base_selectors_set(base_css))
+    if not css.strip():
+        return []
+    selectors = _css_selectors(css)
+    if not selectors:
+        return []
+    return _match_redefined(selectors, _base_selectors_set(base_css))
 
 
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -788,11 +793,14 @@ def scan_base_redefinitions(
         else:
             html = _HTML_COMMENT_RE.sub("", _read_utf8_for_gate(path))
             css = "\n".join(_STYLE_BLOCK_RE.findall(html))
-        if not css:
+        if not css.strip():
+            continue
+        selectors = _css_selectors(css)
+        if not selectors:
             continue
         if taken is None:
             taken = _base_selectors_set(base_css)
-        hits = _redefined_from_taken(css, taken)
+        hits = _match_redefined(selectors, taken)
         if hits:
             offenders[path] = hits
     return offenders
