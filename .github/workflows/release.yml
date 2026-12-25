@@ -75,5 +75,5 @@ jobs:
 
 - **Python 下游（老版零构建小程序）**：
   \`msui @ https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/msui-$VER-py3-none-any.whl\`
-- **React 下游（MSLaunchpad 主壳 / 新一代 Tauri 秒开插件）**：
+- **React 下游（桌面宿主主壳 / 新一代 Tauri 秒开插件）**：
   \`npm install https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/msui-react-$VER.tgz\`"
