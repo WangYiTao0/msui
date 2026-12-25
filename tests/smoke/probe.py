@@ -181,15 +181,24 @@ def token_check(window, name: str, selector: str, prop: str, token: str) -> None
     js = (
         "(() => {"
         f" const el = document.querySelector({json.dumps(selector)});"
-        " if (!el) return 'missing|';"
+        " if (!el) return '|missing';"
         " const v = getComputedStyle(document.documentElement)"
         f"   .getPropertyValue({json.dumps('--' + token)}).trim();"
-        " const probe = document.createElement('div'); probe.style.color = v || 'transparent';"
+        " if (!v) return '|missing-token';"
+        " if (!document.body) return '|missing-body';"
+        " const probe = document.createElement('div'); probe.style.color = v;"
         " document.body.appendChild(probe); const want = getComputedStyle(probe).color; probe.remove();"
         f" return getComputedStyle(el)[{json.dumps(prop)}] + '|' + want; }})()"
     )
-    actual, _, want = str(window.evaluate_js(js)).partition("|")
-    check(name, bool(want) and actual == want, f"{selector} {prop}={actual} want --{token}={want}")
+    actual, _, want = str(window.evaluate_js(js) or "|").partition("|")
+    if want == "missing":
+        check(name, False, f"元素 {selector} 不存在")
+    elif want == "missing-token":
+        check(name, False, f"样式变量 --{token} 未定义或为空")
+    elif want == "missing-body":
+        check(name, False, f"页面缺少 document.body，无法解析样式变量 --{token}")
+    else:
+        check(name, bool(want) and actual == want, f"{selector} {prop}={actual} want --{token}={want}")
 
 
 def text_select_off_main() -> int:
