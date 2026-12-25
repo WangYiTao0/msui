@@ -9,6 +9,7 @@ const reactPkgDir = resolve(testsDir, "..");
 const srcDir = resolve(reactPkgDir, "src");
 const generatedDir = resolve(srcDir, "styles/generated");
 const repoRoot = resolve(reactPkgDir, "../../..");
+const showcaseSrcDir = resolve(repoRoot, "web/apps/showcase/src");
 const pythonMsuiDir = resolve(repoRoot, "src/msui");
 
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
@@ -20,6 +21,10 @@ const LITERAL_COLOR_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   { label: "oklch", regex: /\boklch\s*\(/gi },
   { label: "oklab", regex: /\boklab\s*\(/gi },
   { label: "color-mix", regex: /\bcolor-mix\s*\(/gi },
+  {
+    label: "tailwind color opacity modifier",
+    regex: /\b(?:bg|text|border|ring|outline|fill|stroke|from|via|to|divide|shadow)-[a-z0-9-]+\/\d{1,3}\b/g,
+  },
 ];
 
 function collectSourceFiles(dir: string): string[] {
@@ -65,6 +70,26 @@ describe("tokens & style gate", () => {
     for (const file of files) {
       const content = readFileSync(file, "utf-8");
       const rel = relative(reactPkgDir, file);
+      for (const { label, regex } of LITERAL_COLOR_PATTERNS) {
+        regex.lastIndex = 0;
+        const matches = content.match(regex);
+        if (matches && matches.length > 0) {
+          violations.push(`${rel} [${label}]: ${matches.join(", ")}`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("contains zero literal color values across showcase src", () => {
+    const files = collectSourceFiles(showcaseSrcDir);
+    expect(files.length).toBeGreaterThan(0);
+
+    const violations: string[] = [];
+    for (const file of files) {
+      const content = readFileSync(file, "utf-8");
+      const rel = relative(repoRoot, file);
       for (const { label, regex } of LITERAL_COLOR_PATTERNS) {
         regex.lastIndex = 0;
         const matches = content.match(regex);
