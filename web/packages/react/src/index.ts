@@ -1,4 +1,4 @@
-export const MSUI_REACT_VERSION = "0.20.1";
+export const MSUI_REACT_VERSION = "0.20.2";
 
 export { cn } from "./utils/cn";
 export type {
