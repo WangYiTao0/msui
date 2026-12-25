@@ -73,6 +73,8 @@ export function Drawer({
 
   const panelRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
 
   const setPanelRef = (node: HTMLDivElement | null) => {
     panelRef.current = node;
@@ -95,10 +97,21 @@ export function Drawer({
       (focusable ?? panel).focus();
     }
 
+    return () => {
+      const prev = previousFocusRef.current;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && closeOnEscape) {
         event.stopPropagation();
-        onOpenChange(false);
+        onOpenChangeRef.current(false);
         return;
       }
 
@@ -128,12 +141,8 @@ export function Drawer({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      const prev = previousFocusRef.current;
-      if (prev && prev.isConnected) {
-        prev.focus();
-      }
     };
-  }, [open, closeOnEscape, onOpenChange]);
+  }, [open, closeOnEscape]);
 
   if (!open || typeof document === "undefined") {
     return null;

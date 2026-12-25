@@ -262,13 +262,13 @@ function ShowcaseShell() {
       {/* 右侧主舞台 */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 顶部精简工具栏 */}
-        <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-win px-4 py-2.5 lg:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-border-subtle bg-win px-3 py-2 sm:gap-3 sm:px-4 sm:py-2.5 lg:px-6">
+          <div className="flex min-w-0 items-center gap-2">
             <IconButton
               aria-label={mobileNavOpen ? "收起分区菜单" : "展开分区菜单"}
               variant="ghost"
               size="sm"
-              className="lg:hidden"
+              className="shrink-0 lg:hidden"
               onClick={() => setMobileNavOpen((prev) => !prev)}
               icon={mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             />
@@ -282,11 +282,20 @@ function ShowcaseShell() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* 快捷命令面板按钮 */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* 快捷命令面板按钮（窄屏紧凑图标） */}
+            <IconButton
+              aria-label="打开命令面板"
+              size="sm"
+              variant="secondary"
+              className="sm:hidden"
+              onClick={() => setPaletteOpen(true)}
+              icon={<CommandIcon className="h-3.5 w-3.5 text-muted" />}
+            />
             <Button
               size="sm"
               variant="secondary"
+              className="hidden sm:inline-flex"
               leftIcon={<CommandIcon className="h-3.5 w-3.5 text-muted" />}
               onClick={() => setPaletteOpen(true)}
             >
@@ -296,11 +305,11 @@ function ShowcaseShell() {
               </kbd>
             </Button>
 
-            {/* 缩放控件 */}
+            {/* 缩放控件（桌面端显示） */}
             <div
               role="group"
               aria-label="界面缩放控制"
-              className="inline-flex items-center rounded-lg border border-border-subtle bg-card p-0.5"
+              className="hidden items-center rounded-lg border border-border-subtle bg-card p-0.5 sm:inline-flex"
             >
               <IconButton
                 aria-label="缩小界面"
@@ -343,10 +352,11 @@ function ShowcaseShell() {
                   <button
                     key={opt.value}
                     type="button"
+                    aria-label={opt.label}
                     aria-pressed={selected}
                     onClick={() => theme.setPreference(opt.value)}
                     className={cn(
-                      "inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors",
+                      "inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium transition-colors sm:px-2",
                       selected
                         ? "msui-surface-seg-thumb text-text"
                         : "text-text-dim hover:text-text",

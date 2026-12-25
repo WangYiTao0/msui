@@ -63,4 +63,25 @@ describe("SlidingTabs", () => {
     expect(tabUpdates).toHaveFocus();
     expect(tabUpdates).toHaveAttribute("aria-selected", "true");
   });
+
+  it("renders single-line horizontally scrollable tablist with non-wrapping tabs", () => {
+    render(
+      <SlidingTabs
+        aria-label="状态切换"
+        items={[
+          { value: "loading", label: "加载中" },
+          { value: "empty", label: "无数据" },
+          { value: "ready", label: "正常态" },
+        ]}
+      />,
+    );
+
+    const tablist = screen.getByRole("tablist", { name: "状态切换" });
+    expect(tablist).toHaveClass("flex-nowrap", "overflow-x-auto");
+    expect(tablist).not.toHaveClass("flex-wrap");
+
+    for (const tab of screen.getAllByRole("tab")) {
+      expect(tab).toHaveClass("shrink-0", "whitespace-nowrap");
+    }
+  });
 });

@@ -86,7 +86,10 @@ export function CommandList({
 }: ComponentProps<typeof Command.List>) {
   return (
     <Command.List
-      className={cn("max-h-[340px] overflow-y-auto overscroll-contain p-1.5", className)}
+      className={cn(
+        "max-h-[min(360px,55vh)] overflow-y-auto overscroll-contain scroll-pb-2.5 p-1.5 pb-2.5",
+        className,
+      )}
       {...props}
     />
   );

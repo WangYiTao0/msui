@@ -46,7 +46,14 @@ export type CardHeaderProps = ComponentPropsWithRef<"div">;
 
 export function CardHeader({ className, ref, ...rest }: CardHeaderProps) {
   return (
-    <div ref={ref} className={cn("flex items-start justify-between gap-3", className)} {...rest} />
+    <div
+      ref={ref}
+      className={cn(
+        "flex flex-col items-start gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3",
+        className,
+      )}
+      {...rest}
+    />
   );
 }
 
@@ -136,18 +143,20 @@ export function StatCard({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-baseline gap-2">
-        <div className="text-2xl font-semibold leading-tight tracking-[-0.02em] tabular-nums text-text">
+      <div className="space-y-1.5">
+        <div className="whitespace-nowrap text-2xl font-semibold leading-tight tracking-[-0.02em] tabular-nums text-text">
           {value}
         </div>
         {delta !== undefined && delta !== null ? (
-          typeof delta === "string" || typeof delta === "number" ? (
-            <Badge tone={deltaTone} size="sm">
-              {delta}
-            </Badge>
-          ) : (
-            delta
-          )
+          <div className="flex flex-wrap items-center gap-1.5">
+            {typeof delta === "string" || typeof delta === "number" ? (
+              <Badge tone={deltaTone} size="sm">
+                {delta}
+              </Badge>
+            ) : (
+              delta
+            )}
+          </div>
         ) : null}
       </div>
 

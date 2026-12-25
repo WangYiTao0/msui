@@ -60,7 +60,11 @@ const mockHandlers = {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <MsuiProvider bridgeOptions={{ mockHandlers }}>
+    <MsuiProvider
+      bridgeOptions={{ mockHandlers }}
+      syncThemeWithBridge
+      syncZoomWithBridge
+    >
       <App />
     </MsuiProvider>
   </StrictMode>,

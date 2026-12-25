@@ -24,7 +24,7 @@ interface SyncRuleItem {
 }
 
 const INITIAL_SYNC_RULES: SyncRuleItem[] = [
-  { id: "rule-erp", name: "ERP 订单主表拉取", schedule: "每 15 分钟", target: "SAP -> 本地缓存" },
+  { id: "rule-erp", name: "ERP 订单主表拉取", schedule: "每 15 分钟", target: "SAP → 本地缓存" },
   { id: "rule-bom", name: "BOM 物料齐套校验", schedule: "拉取后自动", target: "齐套率计算引擎" },
   { id: "rule-plan", name: "排产冲突检测与预警", schedule: "校验后自动", target: "产线负荷矩阵" },
   { id: "rule-quote", name: "报价历史增量归档", schedule: "每日 18:30", target: "共享归档库" },
@@ -193,7 +193,7 @@ export function InteractiveSection() {
             <ol className="mt-3 space-y-2">
               {rules.map((item, idx) => (
                 <li key={item.id} className="flex items-center gap-2 text-xs">
-                  <span className="font-mono text-[11px] font-semibold text-brand">
+                  <span className="font-mono text-[11px] font-semibold tabular-nums text-text-dim">
                     #{idx + 1}
                   </span>
                   <span className="truncate text-text-dim">{item.name}</span>

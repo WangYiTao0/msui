@@ -86,4 +86,84 @@ describe("Dialog & Drawer", () => {
     await user.click(backdrop);
     expect(onOpenChange).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps focus in controlled Dialog input across parent re-renders with inline onOpenChange", async () => {
+    const user = userEvent.setup();
+
+    function ControlledInputDialog() {
+      const [open, setOpen] = useState(false);
+      const [value, setValue] = useState("");
+      return (
+        <div>
+          <Button onClick={() => setOpen(true)}>打开输入弹窗</Button>
+          <Dialog
+            open={open}
+            onOpenChange={(next) => setOpen(next)}
+            title="新建工单"
+          >
+            <input
+              aria-label="工单编号"
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          </Dialog>
+        </div>
+      );
+    }
+
+    render(<ControlledInputDialog />);
+    const trigger = screen.getByRole("button", { name: "打开输入弹窗" });
+    await user.click(trigger);
+
+    const input = screen.getByLabelText("工单编号");
+    await user.click(input);
+    await user.type(input, "WO-2026");
+
+    expect(input).toHaveValue("WO-2026");
+    expect(input).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("keeps focus in controlled Drawer input across parent re-renders with inline onOpenChange", async () => {
+    const user = userEvent.setup();
+
+    function ControlledInputDrawer() {
+      const [open, setOpen] = useState(false);
+      const [value, setValue] = useState("");
+      return (
+        <div>
+          <Button onClick={() => setOpen(true)}>打开输入抽屉</Button>
+          <Drawer
+            open={open}
+            onOpenChange={(next) => setOpen(next)}
+            title="编辑参数"
+          >
+            <input
+              aria-label="产线名称"
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          </Drawer>
+        </div>
+      );
+    }
+
+    render(<ControlledInputDrawer />);
+    const trigger = screen.getByRole("button", { name: "打开输入抽屉" });
+    await user.click(trigger);
+
+    const input = screen.getByLabelText("产线名称");
+    await user.click(input);
+    await user.type(input, "LINE-01");
+
+    expect(input).toHaveValue("LINE-01");
+    expect(input).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
 });

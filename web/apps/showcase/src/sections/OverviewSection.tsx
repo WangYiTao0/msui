@@ -164,22 +164,22 @@ export function OverviewSection() {
       {/* Badge 与 StatusDot */}
       <Card>
         <CardHeader>
-          <div>
+          <div className="min-w-0 flex-1">
             <CardTitle>徽章与状态圆点（Badge / StatusDot）</CardTitle>
             <CardDescription>
               5 种语义色档位覆盖中性、信息、成功、告警与错误；状态圆点支持呼吸脉冲提示运行态。
             </CardDescription>
           </div>
-          <div className="flex items-center gap-3 text-xs text-text-dim">
-            <span className="inline-flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-dim">
+            <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
               <StatusDot tone="ok" pulse aria-label="产线运行中" />
               MES 在线
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
               <StatusDot tone="warn" aria-label="队列积压" />
               待对账
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
               <StatusDot tone="error" size="sm" aria-label="接口断开" />
               离线
             </span>
@@ -187,19 +187,21 @@ export function OverviewSection() {
         </CardHeader>
         <CardBody className="space-y-3">
           {BADGE_VARIANTS.map(({ variant, label }) => (
-            <div key={variant} className="flex flex-wrap items-center gap-2">
+            <div key={variant} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
               <span className="w-24 shrink-0 font-mono text-xs text-muted">{label}</span>
-              {TONES.map(({ tone, label: toneLabel }) => (
-                <Badge
-                  key={`${variant}-${tone}`}
-                  variant={variant}
-                  tone={tone}
-                  dot={variant === "soft" && (tone === "ok" || tone === "info")}
-                  pulse={variant === "soft" && tone === "ok"}
-                >
-                  {toneLabel}
-                </Badge>
-              ))}
+              <div className="flex flex-wrap items-center gap-2">
+                {TONES.map(({ tone, label: toneLabel }) => (
+                  <Badge
+                    key={`${variant}-${tone}`}
+                    variant={variant}
+                    tone={tone}
+                    dot={variant === "soft" && (tone === "ok" || tone === "info")}
+                    pulse={variant === "soft" && tone === "ok"}
+                  >
+                    {toneLabel}
+                  </Badge>
+                ))}
+              </div>
             </div>
           ))}
         </CardBody>
@@ -250,7 +252,7 @@ export function OverviewSection() {
             </Notice>
           ) : null}
           {!closedNoticeIds.includes("error") ? (
-            <Notice tone="error" title="无法连接共享盘 \\\\NAS-Plant02\\ETL">
+            <Notice tone="error" title="无法连接共享盘 \\NAS-Plant02\ETL">
               请确认已接入公司内网或检查共享目录权限，排查完成后点击右上角重试。
             </Notice>
           ) : null}
