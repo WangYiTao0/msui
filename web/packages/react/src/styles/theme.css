@@ -1,0 +1,309 @@
+/*
+ * @msui/react Tailwind CSS v4 语义主题与原生质感基座
+ *
+ * 唯一配色真源红线：
+ *   本文件严禁出现任何字面色值（十六进制色码或 CSS 颜色函数），
+ *   全部颜色经 @theme 映射到 src/msui/tokens.css 与 tokens-light.css 的 CSS 变量。
+ */
+
+@theme {
+  /* 清空 Tailwind 默认调色板，强制全部组件只使用 msui 语义 token */
+  --color-*: initial;
+
+  /* 底色：三层明度 + 浮卡悬停 + 凹陷轨道 */
+  --color-bg: var(--bg);
+  --color-win: var(--win);
+  --color-side: var(--side);
+  --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
+  --color-track: var(--track);
+
+  /* 边框：光学发丝边与悬停描边 */
+  --color-border: var(--border);
+  --color-border-hover: var(--border-hover);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-btn: var(--border-btn);
+
+  /* 文字层级 */
+  --color-text: var(--text);
+  --color-text-dim: var(--text-dim);
+  --color-muted: var(--muted);
+
+  /* 品牌色（只用于品牌/主操作，绝不用于错误） */
+  --color-brand: var(--brand);
+  --color-brand-down: var(--brand-down);
+  --color-on-brand: var(--on-brand);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-tint-weak: var(--brand-tint-weak);
+  --color-brand-tint-border: var(--brand-tint-border);
+
+  /* 状态色与半透明晕染 */
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-error: var(--error);
+  --color-error-bg: var(--error-bg);
+  --color-error-strip-border: var(--error-strip-border);
+  --color-error-wash: var(--error-wash);
+
+  /* 交互提亮罩、遮罩与瞬态高亮 */
+  --color-wash: var(--wash);
+  --color-scrim: var(--scrim);
+  --color-row-selected: var(--row-selected);
+  --color-lock-bg: var(--lock-bg);
+  --color-focus-ring: var(--focus-ring);
+  --color-focus-halo: var(--focus-halo);
+  --color-shadow-pop: var(--shadow-pop);
+  --color-flash: var(--flash);
+
+  /* Apple macOS 控件实色表面 */
+  --color-seg-thumb: var(--seg-thumb);
+  --color-btn-bg: var(--btn-bg);
+  --color-btn-hover-bg: var(--btn-hover-bg);
+  --color-input-bg: var(--input-bg);
+  --color-table-head: var(--table-head);
+
+  /* 光学高光与环境阴影色层 */
+  --color-surface-highlight: var(--surface-highlight);
+  --color-brand-highlight: var(--brand-highlight);
+  --color-shadow-key: var(--shadow-key);
+  --color-shadow-ambient: var(--shadow-ambient);
+  --color-shadow-hover-key: var(--shadow-hover-key);
+  --color-shadow-hover-ambient: var(--shadow-hover-ambient);
+  --color-brand-shadow-key: var(--brand-shadow-key);
+  --color-brand-shadow-ambient: var(--brand-shadow-ambient);
+
+  /* 字体与动效曲线 */
+  --font-mono: var(--font-mono);
+  --ease-enter: var(--ease-enter);
+  --ease-out: var(--ease-out);
+  --ease-spring: var(--ease-spring);
+
+  /* 通用桌面动效（仅动 transform / opacity / 语义 token） */
+  --animate-fade-in: msui-fade-in var(--motion-enter) var(--ease-enter) both;
+  --animate-menu-pop: msui-menu-pop 180ms var(--ease-out) both;
+  --animate-pulse-dot: msui-pulse-dot 1.3s ease-in-out infinite;
+  --animate-runbar: msui-runbar var(--motion-loop) ease-in-out infinite;
+  --animate-flash: msui-flash 1.2s ease-out both;
+
+  @keyframes msui-fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes msui-menu-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.95) translateY(-4px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  @keyframes msui-pulse-dot {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.45;
+      transform: scale(0.82);
+    }
+  }
+
+  @keyframes msui-runbar {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
+    }
+  }
+
+  @keyframes msui-flash {
+    0%,
+    40% {
+      border-color: var(--warn);
+      box-shadow: 0 0 0 3px var(--warn-bg);
+    }
+    100% {
+      border-color: var(--border);
+      box-shadow: none;
+    }
+  }
+}
+
+/* ---- 通用桌面基础层（WebView2 / Tauri / macOS 原生质感） ---- */
+:root {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    background-color: var(--win);
+    color: var(--text);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+      "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI",
+      system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--font-mono);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background-color: var(--brand);
+    color: var(--on-brand);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--brand);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* ---- 轻量光学表面工具类（零字面色值，全走 tokens.css 组合阴影量值） ---- */
+.msui-surface-card {
+  background-color: var(--card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-inner-glow), var(--card-shadow);
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.msui-surface-card-interactive:hover {
+  background-color: var(--card-hover);
+  border-color: var(--border-hover);
+  box-shadow: var(--card-inner-glow), var(--card-hover-shadow);
+}
+
+.msui-surface-btn {
+  background-color: var(--btn-bg);
+  border: 1px solid var(--border-btn);
+  box-shadow: var(--btn-shadow);
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    transform 100ms var(--ease-out);
+}
+
+.msui-surface-btn:hover:not(:disabled) {
+  background-color: var(--btn-hover-bg);
+  border-color: var(--border-hover);
+}
+
+.msui-surface-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.msui-surface-btn-brand {
+  background-color: var(--brand);
+  border: 1px solid var(--brand);
+  color: var(--on-brand);
+  box-shadow: var(--brand-btn-shadow);
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    transform 100ms var(--ease-out);
+}
+
+.msui-surface-btn-brand:hover:not(:disabled) {
+  background-color: var(--brand-down);
+  border-color: var(--brand-down);
+}
+
+.msui-surface-btn-brand:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.msui-surface-input {
+  background-color: var(--input-bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--input-shadow);
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+
+.msui-surface-input:focus,
+.msui-surface-input:focus-within {
+  border-color: var(--focus-ring);
+  box-shadow: var(--input-shadow), 0 0 0 3px var(--focus-halo);
+}
+
+.msui-surface-seg-thumb {
+  background-color: var(--seg-thumb);
+  box-shadow: var(--seg-thumb-shadow);
+}
+
+/* ---- WebView2 / Chromium 滚动条 token 染色 ---- */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background-color: var(--win);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--border-hover);
+  border-radius: 999px;
+}
+
+/* ---- 减少动态效果降级 ---- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

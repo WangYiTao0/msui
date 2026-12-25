@@ -1,0 +1,16 @@
+{
+  "name": "msui-web",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "sync:tokens": "node packages/react/src/styles/sync-tokens.mjs",
+    "typecheck": "npm run sync:tokens && npm run typecheck --workspace=@msui/react && npm run typecheck --workspace=@msui/showcase",
+    "test": "npm run sync:tokens && npm run test --workspace=@msui/react",
+    "build": "npm run sync:tokens && npm run build --workspace=@msui/react && npm run build --workspace=@msui/showcase",
+    "dev:showcase": "npm run sync:tokens && npm run dev --workspace=@msui/showcase"
+  }
+}
