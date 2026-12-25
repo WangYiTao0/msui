@@ -1,0 +1,13 @@
+schema = 1
+mode = "workbench_plugin"
+id = "react-plugin-demo"
+title = "React 插件模板"
+width = 1120
+height = 740
+min_width = 760
+min_height = 520
+pages_dir = "pages"
+index = "index.html"
+rpc_entry = "rpc_server.py"
+rpc_args = []
+keep_alive_secs = 60
