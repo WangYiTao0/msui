@@ -7,7 +7,7 @@
 ### 方式一：安装 Release 发布的 `.tgz` 包（推荐用于独立仓库）
 
 ```sh
-npm install https://github.com/WangYiTao0/msui/releases/download/v0.20.0/msui-react-0.20.0.tgz
+npm install https://github.com/WangYiTao0/msui/releases/download/v0.20.1/msui-react-0.20.1.tgz
 ```
 
 ### 方式二：本地路径联调（本仓或同机多仓开发）
