@@ -392,6 +392,48 @@ def test_consumer_pair_that_only_breaks_in_light_goes_red_in_light():
     assert contrast_failures(theme_colors("light"), my_pairs) == list(my_pairs)
 
 
+def test_theme_colors_parses_root_overrides_after_charset_and_import_and_triggers_gate():
+    """override.css 顶部含 @charset / @import 分号语句时，不能把随后的 :root 块吞掉导致闸门假绿。"""
+    override = """
+    @charset "UTF-8";
+    @import url("https://example.com/fonts.css?a=1;b=2");
+    @import "extra.css" screen;
+    :root { --muted: #1c1c20; }
+    @media (prefers-contrast: more) {
+      :root { --muted: #ffffff; }
+      :root[data-theme="light"] { --muted: #000000; }
+    }
+    :root[data-theme="light"] { --muted: #f5f5f7; }
+    """
+    dark_colors = theme_colors("dark", override)
+    light_colors = theme_colors("light", override)
+
+    assert dark_colors["muted"] == "#1c1c20"
+    assert light_colors["muted"] == "#f5f5f7"
+
+    dark_failures = contrast_failures(dark_colors)
+    light_failures = contrast_failures(light_colors)
+    assert any(pair.foreground == "muted" for pair in dark_failures)
+    assert any(pair.foreground == "muted" for pair in light_failures)
+
+
+def test_theme_colors_preserves_cascade_after_top_level_at_statements(
+    light_colors: dict[str, str],
+):
+    """顶层分号 @ 语句之后，深浅主题层叠规则与嵌套 @ 块忽略行为保持不变。"""
+    override = f"""
+    @charset "UTF-8";
+    @import url(data:text/css;charset=utf-8,body{{color:red}});
+    @layer base, theme;
+    @layer theme {{
+      :root {{ --brand: #998877; }}
+    }}
+    :root {{ --brand: {OTHER_BRAND}; }}
+    """
+    assert theme_colors("dark", override)["brand"] == OTHER_BRAND
+    assert theme_colors("light", override)["brand"] == light_colors["brand"]
+
+
 # ---------------------------------------------------------------------------
 # 登记表结构约定
 # ---------------------------------------------------------------------------
