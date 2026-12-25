@@ -564,17 +564,28 @@ OVERRIDE_CSS_NAME = "override.css"
 ALLOWED_HEX_FILE_NAMES: tuple[str, ...] = (*ASSET_NAMES, OVERRIDE_CSS_NAME)
 
 
-def _is_excluded(path: Path, scan_dir: Path, exclude_dirs: Collection[str | Path]) -> bool:
+def _resolve_exclude_dirs(
+    scan_dir: Path, exclude_dirs: Collection[str | Path]
+) -> tuple[Path, ...]:
     if not exclude_dirs:
+        return ()
+    resolved_root = scan_dir.resolve()
+    return tuple(
+        candidate.resolve()
+        if (candidate := Path(raw)).is_absolute()
+        else (resolved_root / candidate).resolve()
+        for raw in exclude_dirs
+    )
+
+
+def _is_excluded(path: Path, excluded_targets: Collection[Path]) -> bool:
+    if not excluded_targets:
         return False
     resolved_path = path.resolve()
-    resolved_root = scan_dir.resolve()
-    for raw in exclude_dirs:
-        candidate = Path(raw)
-        target = candidate.resolve() if candidate.is_absolute() else (resolved_root / candidate).resolve()
-        if resolved_path == target or resolved_path.is_relative_to(target):
-            return True
-    return False
+    return any(
+        resolved_path == target or resolved_path.is_relative_to(target)
+        for target in excluded_targets
+    )
 
 
 def _read_utf8_for_gate(path: Path) -> str:
@@ -609,11 +620,12 @@ def scan_stray_hex(
     这里不猜「前端文件在哪」，也不隐式豁免任何路径；需跳过生成物目录时显式传 `exclude_dirs`。
     """
     normalized_suffixes = {s.lower() for s in suffixes}
+    excluded_targets = _resolve_exclude_dirs(scan_dir, exclude_dirs)
     offenders: dict[Path, list[str]] = {}
     for path in sorted(scan_dir.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in normalized_suffixes:
             continue
-        if path.name in allowed_names or _is_excluded(path, scan_dir, exclude_dirs):
+        if path.name in allowed_names or _is_excluded(path, excluded_targets):
             continue
         cleaned = _strip_non_color_noise(_read_utf8_for_gate(path), path.suffix.lower())
         matches = HEX_LITERAL_RE.findall(cleaned) + COLOR_FUNC_LITERAL_RE.findall(cleaned)
@@ -676,20 +688,29 @@ def _css_selectors(css: str, *, normalize: bool = True) -> list[str]:
     return found
 
 
+def _base_selectors_set(base_css: str | None = None) -> set[str]:
+    if base_css is None:
+        base_css = base_css_path().read_text(encoding="utf-8")
+    return set(_css_selectors(base_css))
+
+
+def _redefined_from_taken(css: str, taken: Collection[str]) -> list[str]:
+    hits: list[str] = []
+    seen: set[str] = set()
+    for selector in _css_selectors(css):
+        if selector in taken and selector not in seen:
+            seen.add(selector)
+            hits.append(selector)
+    return hits
+
+
 def redefined_base_selectors(css: str, *, base_css: str | None = None) -> list[str]:
     """`css` 里与 base.css 已有选择器重名的那些（按出现顺序、去重）。空 = 干净。
 
     `base_css` 默认读包内 base.css——消费者装的是哪一版 msui，就按哪一版的
     选择器清单比对；显式传入只为自证测试。
     """
-    if base_css is None:
-        base_css = base_css_path().read_text(encoding="utf-8")
-    taken = set(_css_selectors(base_css))
-    hits: list[str] = []
-    for selector in _css_selectors(css):
-        if selector in taken and selector not in hits:
-            hits.append(selector)
-    return hits
+    return _redefined_from_taken(css, _base_selectors_set(base_css))
 
 
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -710,19 +731,27 @@ def scan_base_redefinitions(
     跳过的只有 copy_assets 落下的包内副本（`skipped_names`，默认
     ASSET_NAMES）以及调用方显式指定的 `exclude_dirs`。空字典 = 干净。
     """
+    excluded_targets = _resolve_exclude_dirs(scan_dir, exclude_dirs)
+    taken: set[str] | None = None
     offenders: dict[Path, list[str]] = {}
     for path in sorted(scan_dir.rglob("*")):
-        if not path.is_file() or path.name in skipped_names or _is_excluded(path, scan_dir, exclude_dirs):
+        if not path.is_file() or path.name in skipped_names:
             continue
         suffix = path.suffix.lower()
+        if suffix not in (".css", ".html", ".htm"):
+            continue
+        if _is_excluded(path, excluded_targets):
+            continue
         if suffix == ".css":
             css = _read_utf8_for_gate(path)
-        elif suffix in (".html", ".htm"):
+        else:
             html = _HTML_COMMENT_RE.sub("", _read_utf8_for_gate(path))
             css = "\n".join(_STYLE_BLOCK_RE.findall(html))
-        else:
+        if not css:
             continue
-        hits = redefined_base_selectors(css, base_css=base_css)
+        if taken is None:
+            taken = _base_selectors_set(base_css)
+        hits = _redefined_from_taken(css, taken)
         if hits:
             offenders[path] = hits
     return offenders
