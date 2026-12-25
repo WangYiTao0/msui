@@ -1,6 +1,6 @@
 {
   "name": "@msui/react",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "msui React 19 + Tailwind CSS v4 桌面小程序组件库与运行时底座",
   "type": "module",
   "sideEffects": [

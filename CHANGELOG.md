@@ -2,6 +2,22 @@
 
 本文件记录 `msui` 各版本的用户可见改动。
 
+## [0.20.0] - 2026-12-25
+
+### 新增
+
+- **新一代 React 桌面组件库（`@msui/react`）**：同仓新增 React 19 + Tailwind CSS v4 共享组件底座，与老版 Python `msui` 共用同一份 `tokens.css` / `tokens-light.css` 唯一色源并配零字面色值自动化闸门，随 Release 同步发布 `.tgz` 包供 `MSLaunchpad` 主壳与未来 Tauri 秒开插件安装。
+- **9 组基础视觉件**：提供按钮/图标按钮、输入框/表单行/下拉/多行输入、开关与复选框、滑动下划线分段标签（`SlidingTabs`）、模态框（`Dialog`）、侧抽屉（`Drawer`）、语义徽章/状态圆点、状态提示条（`Notice`）、卡片/读数卡、空态与骨架屏。
+- **8 件高阶交互组件**：统一换肤集成全局消息弹窗与异步任务流转（`sonner`）、`Ctrl+K` 快捷命令面板（`cmdk`）、防边缘裁切的气泡/弹层/下拉菜单（`floating-ui`）、排序筛选宽表（`TanStack Table`）、文件拖拽上传与桌面原生选文件桥接（`react-dropzone`）、中文日历与日期范围选择（`react-day-picker`）、拖拽排序列表（`dnd-kit`）以及等宽数字平滑滚动（`number-flow`）。
+- **桌面运行时与运行日志区**：沉淀 `MsuiProvider`、`useTheme`、`useZoom`（75%–150%）、`useBridge`（透明兼容 Tauri / `pywebview` / 浏览器 Mock）与两层折叠 `RunLogViewer`。
+- **交互式组件展厅与 Tauri 插件模板**：内置 7 分区深浅双主题可交互组件展厅（`@msui/showcase`）及可直接接入 `Tauri v2 桌面宿主主壳` 秒开的最小 React 插件模板（`examples/react-plugin/`），并补齐消费指南文档。
+
+### 修复与加固
+
+- **弹层焦点与键盘稳定性**：修复 `Dialog` / `Drawer` 传入匿名 `onOpenChange` 回调时重渲染导致弹层内输入跳焦点的问题，并补充防复发回归测试。
+- **响应式与双主题细节**：优化窄屏下 `SlidingTabs` 滑块定位、图例排版、实心中性 `Badge` 双主题对比度、`CommandPalette` 列表防腰斩与宽表数值右对齐。
+- **老版 Python 运行时与检查护栏**：同步合入样式检查、文档生成、单实例锁释放、WebView2 异常兜底与日志批量落盘的边界加固，老版 Python wheel 与 14 个存量小程序保持零破坏兼容。
+
 ## [0.19.0] - 2026-12-11
 
 ### 新增与改进
