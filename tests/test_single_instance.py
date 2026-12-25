@@ -38,6 +38,20 @@ from msui import single_instance
 posix_only = pytest.mark.skipif(os.name != "posix", reason="flock 锁文件是 POSIX 侧实现")
 
 
+@pytest.fixture(autouse=True)
+def _release_held_locks():
+    """测试结束后释放本用例挂进 single_instance._held 的锁句柄，避免退出时报 ResourceWarning。"""
+    start = len(single_instance._held)
+    try:
+        yield
+    finally:
+        while len(single_instance._held) > start:
+            handle = single_instance._held.pop()
+            close = getattr(handle, "close", None)
+            if callable(close):
+                close()
+
+
 def _real_posix_acquire(tmp_path):
     """把锁文件挪进 tmp_path 的 acquire_lock：真加锁，只是不共用系统临时目录。"""
     return lambda app_id: single_instance._acquire_posix(tmp_path / f"{app_id}.lock")
@@ -103,17 +117,18 @@ def _child(lock, hold_seconds: float) -> subprocess.Popen:
 def test_two_processes_only_one_gets_the_lock(tmp_path):
     """两个进程抢同一把锁：先到的 GOT，后到的 BLOCKED。"""
     lock = tmp_path / "child.lock"
-    first = _child(lock, hold_seconds=5)
-    assert first.stdout is not None
-    assert first.stdout.readline().strip() == "GOT"
+    with _child(lock, hold_seconds=5) as first:
+        try:
+            assert first.stdout is not None
+            assert first.stdout.readline().strip() == "GOT"
 
-    second = _child(lock, hold_seconds=0)
-    assert second.stdout is not None
-    assert second.stdout.readline().strip() == "BLOCKED"
-    second.wait(timeout=10)
-
-    first.kill()
-    first.wait(timeout=10)
+            with _child(lock, hold_seconds=0) as second:
+                assert second.stdout is not None
+                assert second.stdout.readline().strip() == "BLOCKED"
+                second.wait(timeout=10)
+        finally:
+            first.kill()
+            first.wait(timeout=10)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="子进程实测走 POSIX 锁文件路径")
@@ -121,16 +136,18 @@ def test_lock_dies_with_the_holder_process(tmp_path):
     """持有者进程一没，锁立刻可再拿——不选锁文件「存在即占用」的理由就是这个：
     内核持锁没有 stale 态，上一次崩溃/被任务管理器杀掉不会把小程序永久锁死。"""
     lock = tmp_path / "child.lock"
-    first = _child(lock, hold_seconds=60)
-    assert first.stdout is not None
-    assert first.stdout.readline().strip() == "GOT"
-    first.kill()
-    first.wait(timeout=10)
+    with _child(lock, hold_seconds=60) as first:
+        try:
+            assert first.stdout is not None
+            assert first.stdout.readline().strip() == "GOT"
+        finally:
+            first.kill()
+            first.wait(timeout=10)
 
-    after = _child(lock, hold_seconds=0)
-    assert after.stdout is not None
-    assert after.stdout.readline().strip() == "GOT"
-    after.wait(timeout=10)
+    with _child(lock, hold_seconds=0) as after:
+        assert after.stdout is not None
+        assert after.stdout.readline().strip() == "GOT"
+        after.wait(timeout=10)
 
 
 # ---------------------------------------------------------------------------

@@ -637,6 +637,17 @@ def test_scan_recurses_and_only_reads_frontend_suffixes(tmp_path: Path):
     assert list(offenders) == [tmp_path / "sub" / "deep.js"]
 
 
+def test_format_stray_hex_formats_empty_and_offending_files(tmp_path: Path):
+    """空清单返回空串；有违规时逐行列出路径和字面色值，方便测试断言直接可读。"""
+    assert format_stray_hex({}) == ""
+    css_file = tmp_path / "app.css"
+    js_file = tmp_path / "app.js"
+    report = format_stray_hex({css_file: ["#fff", "rgb(1, 2, 3)"], js_file: ["#123456"]})
+    assert "手写十六进制色值" in report
+    assert f"  {css_file}: ['#fff', 'rgb(1, 2, 3)']" in report
+    assert f"  {js_file}: ['#123456']" in report
+
+
 # ---------------------------------------------------------------------------
 # 自己的版式 layout.css：不许重定义 base.css 已有的选择器
 # ---------------------------------------------------------------------------

@@ -266,3 +266,140 @@ def test_legacy_single_instance_rejects_invalid_app_id(bad_id: str) -> None:
         _legacy_single_instance.lock_path(bad_id)
     with pytest.raises(ValueError, match="app_id"):
         _legacy_single_instance.mutex_name(bad_id)
+
+
+def _install_fake_win32_ctypes(monkeypatch: pytest.MonkeyPatch, dlls: dict[str, object]):
+    """在任意平台注入最小 ctypes.wintypes + WinDLL 替身，覆盖 Win32 ctypes 分支。"""
+    import ctypes
+    import types
+
+    fake_wintypes = types.ModuleType("ctypes.wintypes")
+    fake_wintypes.BOOL = ctypes.c_int
+    fake_wintypes.HANDLE = ctypes.c_void_p
+    fake_wintypes.HWND = ctypes.c_void_p
+    fake_wintypes.LPCWSTR = ctypes.c_wchar_p
+    monkeypatch.setitem(sys.modules, "ctypes.wintypes", fake_wintypes)
+    monkeypatch.setattr(ctypes, "wintypes", fake_wintypes, raising=False)
+
+    def fake_win_dll(name: str, use_last_error: bool = False):
+        assert use_last_error is True
+        return dlls[name]
+
+    monkeypatch.setattr(ctypes, "WinDLL", fake_win_dll, raising=False)
+    return fake_wintypes
+
+
+def test_legacy_single_instance_acquire_windows_branches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """覆盖 _legacy_single_instance._acquire_windows 的成功、已存在关句柄、失败上抛及 win32 路由。"""
+    import ctypes
+    import types
+
+    state = {"handle": 0x1234, "last_error": 0}
+    calls: list[tuple[str, tuple[object, ...]]] = []
+
+    class _Fn:
+        def __init__(self, name: str, impl) -> None:
+            self.name = name
+            self.impl = impl
+            self.argtypes = None
+            self.restype = None
+
+        def __call__(self, *args: object):
+            calls.append((self.name, args))
+            return self.impl(*args)
+
+    fake_kernel32 = types.SimpleNamespace(
+        CreateMutexW=_Fn("CreateMutexW", lambda _sa, _own, _name: state["handle"]),
+        CloseHandle=_Fn("CloseHandle", lambda _h: 1),
+    )
+    fake_wintypes = _install_fake_win32_ctypes(monkeypatch, {"kernel32": fake_kernel32})
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: state["last_error"], raising=False)
+    monkeypatch.setattr(
+        ctypes, "WinError", lambda code: OSError(code, f"winerror {code}"), raising=False
+    )
+    monkeypatch.setattr(_legacy_single_instance, "_held", [])
+
+    # 1. 首次创建成功：返回句柄并经 acquire(platform="win32") 挂入 _held
+    assert _legacy_single_instance.acquire("demo", platform="win32") is True
+    assert _legacy_single_instance._held == [0x1234]
+    assert fake_kernel32.CreateMutexW.argtypes == [
+        ctypes.c_void_p,
+        fake_wintypes.BOOL,
+        fake_wintypes.LPCWSTR,
+    ]
+    assert fake_kernel32.CreateMutexW.restype == fake_wintypes.HANDLE
+    assert fake_kernel32.CloseHandle.argtypes == [fake_wintypes.HANDLE]
+    assert calls == [("CreateMutexW", (None, False, "Local\\msui-demo"))]
+
+    # 2. ERROR_ALREADY_EXISTS：关掉重复句柄并返回 None
+    calls.clear()
+    state["handle"] = 0x5678
+    state["last_error"] = _legacy_single_instance.ERROR_ALREADY_EXISTS
+    assert _legacy_single_instance._acquire_windows("demo") is None
+    assert calls == [
+        ("CreateMutexW", (None, False, "Local\\msui-demo")),
+        ("CloseHandle", (0x5678,)),
+    ]
+
+    # 3. CreateMutexW 返回空句柄：抛 WinError；经 acquire() 时按失败放行返回 True
+    calls.clear()
+    state["handle"] = 0
+    state["last_error"] = 5
+    with pytest.raises(OSError, match="winerror 5"):
+        _legacy_single_instance._acquire_windows("demo")
+    assert _legacy_single_instance.acquire("demo", platform="win32") is True
+
+
+@pytest.mark.parametrize(("iconic", "fg_ret", "expect_restore"), [(1, 1, True), (0, 0, False)])
+def test_legacy_single_instance_find_window_and_set_foreground_ctypes(
+    monkeypatch: pytest.MonkeyPatch, iconic: int, fg_ret: int, expect_restore: bool
+) -> None:
+    """覆盖 _legacy_single_instance._find_window 与 _set_foreground 的 Win32 ctypes 分支。"""
+    import ctypes
+    import types
+
+    calls: list[tuple[str, tuple[object, ...]]] = []
+
+    class _Fn:
+        def __init__(self, name: str, ret: object) -> None:
+            self.name = name
+            self.ret = ret
+            self.argtypes = None
+            self.restype = None
+
+        def __call__(self, *args: object):
+            calls.append((self.name, args))
+            return self.ret
+
+    fake_user32 = types.SimpleNamespace(
+        FindWindowW=_Fn("FindWindowW", 4242 if expect_restore else None),
+        IsIconic=_Fn("IsIconic", iconic),
+        ShowWindow=_Fn("ShowWindow", 1),
+        SetForegroundWindow=_Fn("SetForegroundWindow", fg_ret),
+    )
+    fake_wintypes = _install_fake_win32_ctypes(monkeypatch, {"user32": fake_user32})
+
+    found = _legacy_single_instance._find_window("测试窗")
+    assert found == (4242 if expect_restore else 0)
+    assert fake_user32.FindWindowW.argtypes == [fake_wintypes.LPCWSTR, fake_wintypes.LPCWSTR]
+    assert fake_user32.FindWindowW.restype == fake_wintypes.HWND
+
+    calls.clear()
+    assert _legacy_single_instance._set_foreground(4242) is bool(fg_ret)
+    assert fake_user32.IsIconic.argtypes == [fake_wintypes.HWND]
+    assert fake_user32.IsIconic.restype == fake_wintypes.BOOL
+    assert fake_user32.ShowWindow.argtypes == [fake_wintypes.HWND, ctypes.c_int]
+    assert fake_user32.ShowWindow.restype == fake_wintypes.BOOL
+    assert fake_user32.SetForegroundWindow.argtypes == [fake_wintypes.HWND]
+    assert fake_user32.SetForegroundWindow.restype == fake_wintypes.BOOL
+    if expect_restore:
+        assert calls == [
+            ("IsIconic", (4242,)),
+            ("ShowWindow", (4242, _legacy_single_instance.SW_RESTORE)),
+            ("SetForegroundWindow", (4242,)),
+        ]
+    else:
+        assert calls == [
+            ("IsIconic", (4242,)),
+            ("SetForegroundWindow", (4242,)),
+        ]
